@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW"><head><meta charset="utf-8">
+<title>拍屋公告站</title>
+<meta name="claude:search" content="台灣法拍屋與國有不動產標售的公告查詢網站。可看投標總表、最新公告、開標結果與未標脫紀錄，依縣市、價格、坪數、拍次、點交篩選，並以實價登錄行情比較底價高低，追蹤物件並試算資金。藍底白字的門牌樣式。又稱法拍屋查詢、法拍網、國有地標售查詢。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1428);--ink:light-dark(#101828,#eef3ff);--soft:light-dark(#51607a,#a9b7d3);--line:light-dark(#d5dceb,#2a3a5e);--tint:light-dark(#eef3fd,#14213f);--blue:#0b3f9e;--link:light-dark(#0b3f9e,#9dc0ff);--hot:light-dark(#c9300f,#ff8f73)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+.w{max-width:1200px;margin:auto;padding-inline:16px}h1,h2,h3,p{margin:0}h2{font-size:30px;line-height:1.2;font-weight:900}h3{font-size:18px}
+a{color:var(--link)}button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+button,.btn{min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:6px;background:var(--bg);cursor:pointer;font-weight:500}
+.go{background:var(--blue);color:#fff;border-color:var(--blue)}:focus-visible{outline:3px solid #ffb400;outline-offset:2px}
+label{display:block;font-size:14px;color:var(--soft)}.soft{color:var(--soft)}.small{font-size:14px}.hot{color:var(--hot)}.low{color:var(--link)}.num{font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:start;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:14px;color:var(--soft);font-weight:500}td.r,th.r{text-align:end;white-space:nowrap}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){h2{font-size:26px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td,.stack td.r{display:flow-root;border:0;padding:3px 0 3px 7em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--soft)}}
+</style></head><body>
+
+<style>
+header{background:var(--blue);color:#fff}.top{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:baseline;padding-block:18px 8px}h1{font-size:34px;line-height:1.1;font-weight:900}
+nav{display:flex;gap:4px;overflow-x:auto;padding-bottom:12px}nav a{flex:none;color:#fff;text-decoration:none;padding:9px 14px;border-radius:6px;font-weight:500}nav a:hover{background:#ffffff24}nav a[aria-current]{background:#fff;color:var(--blue);font-weight:700}
+</style>
+<header><div class="w"><div class="top"><h1>拍屋公告站</h1><p id="asof">法院法拍屋與國有不動產標售，資料取自政府公開資訊</p></div>
+<nav aria-label="功能"><a href="#sale">投標總表</a><a href="#news">拍賣快報</a><a href="#sold">開標結果</a><a href="#unsold">未標脫</a><a href="#track">列管追蹤<span id="tn"></span></a><a href="#calc">投標試算</a><a href="#import">匯入法院公告</a><a href="#sources">資料來源</a></nav></div></header>
+
+<style>
+#days{background:var(--blue);color:#fff;padding-block:10px 24px}.strip{display:flex;gap:8px;overflow-x:auto;align-items:stretch;padding:4px}
+.day{flex:1 0 74px;max-width:150px;display:flex;flex-direction:column;justify-content:flex-end;height:210px;padding:8px;background:#ffffff14;border:0;color:#fff;text-align:center;line-height:1.25}.day[aria-pressed=true]{background:#fff;color:#0b3f9e}
+.day i{display:block;background:#fff}.day i+i{background:#ffb400}.day[aria-pressed=true] i:first-of-type{background:#0b3f9e}.day b{font-size:22px}.day span{font-size:14px}.key{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:10px;font-size:14px}.key i{display:inline-block;width:12px;height:12px;margin-inline-end:6px;background:#fff}.key i.g{background:#ffb400}
+#find{padding-block:22px}.q{display:flex;gap:8px}.q button{flex:none}.f{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:14px}.pair{display:flex;gap:6px}summary{cursor:pointer;min-height:44px;padding-top:12px;font-weight:500;color:var(--link)}
+.bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-block:6px 4px}.bar select{width:auto}
+.it{display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:6px 20px;padding-block:18px;border-top:1px solid var(--line)}.when b{display:block;font-size:26px;line-height:1.1;font-weight:900}
+.plate{display:inline-block;text-align:start;background:var(--blue);color:#fff;border:2px solid #fff;box-shadow:0 0 0 1px var(--blue);border-radius:5px;padding:7px 14px;font-weight:700;font-size:18px;line-height:1.35;min-height:44px;margin:1px}.plate:hover{background:#0a3482}
+.tags{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:15px}.cost{text-align:end}.cost b{display:block;font-size:26px;line-height:1.15;font-weight:900;white-space:nowrap}.cost .star{display:block;margin:6px 0 0 auto}.star[aria-pressed=true]{background:#ffb400;border-color:#ffb400;color:#101828}
+@media(max-width:700px){.it{grid-template-columns:minmax(0,1fr)}.when{display:flex;gap:10px;align-items:baseline}.cost{text-align:start;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}.cost .star{margin:0 0 0 auto}}
+</style>
+<main>
+<section data-v="sale"><div id="days"><div class="w"><h2 id="dh">近期開標日</h2><div class="strip" id="strip"></div><p class="key"><span><i></i>法院法拍屋</span><span><i class="g"></i>國有財產署標售</span><span id="cover"></span></p></div></div>
+<div class="w" id="find"><form id="ff"><div class="q"><input id="q" aria-label="關鍵字" placeholder="輸入地址、路名、段名或案號"><button class="go">查詢</button></div>
+<details id="more" open><summary>綜合條件</summary><div class="f">
+<label>來源<select id="src"><option value="">全部<option value="court">法院法拍屋<option value="fnp">國有財產署標售</select></label>
+<label>縣市<select id="city"></select></label><label>鄉鎮市區<select id="town"></select></label>
+<label>類別<select id="kind"><option value="">全部<option>房地<option>土地</select></label>
+<label>底價（萬元）<span class="pair"><input id="p1" inputmode="decimal" aria-label="最低底價" placeholder="最低"><input id="p2" inputmode="decimal" aria-label="最高底價" placeholder="最高"></span></label>
+<label>坪數<span class="pair"><input id="a1" inputmode="decimal" aria-label="最小坪數" placeholder="最小"><input id="a2" inputmode="decimal" aria-label="最大坪數" placeholder="最大"></span></label>
+<label>拍次（法院）<select id="round"><option value="">全部<option value="1">第1拍<option value="2">第2拍<option value="3">第3拍<option value="4">第4拍以上</select></label>
+<label>點交（法院）<select id="give"><option value="">全部<option value="y">點交<option value="n">不點交<option value="o">部分點交或看備註</select></label>
+<label>特殊條件<select id="sp"><option value="">全部<option value="whole">法院：建物產權全部<option value="empty">法院：註記有空屋或空地<option value="mail">法院：可通訊投標<option value="failed">國有：一年內曾未標脫<option value="off10">低於行情 10% 以上<option value="off20">低於行情 20% 以上<option value="off30">低於行情 30% 以上</select></label>
+</div><button type="button" id="clear" style="margin-top:12px">清除條件</button></details></form></div></section>
+
+<section data-v="news" class="w" style="padding-top:26px"><h2>拍賣快報</h2><p class="soft">依公告日排序，最新的在前面。法院公告日由公告檔名推定。</p></section>
+<section data-v="track" class="w" style="padding-top:26px"><h2>列管追蹤</h2><p class="soft">追蹤與筆記存在這個瀏覽器，換裝置不會同步，請用「複製清單」備份。</p><button id="copy" style="margin-top:10px">複製清單</button> <span id="cmsg" role="status"></span></section>
+<section data-v="sale news track" class="w"><div class="bar"><p id="count" role="status">載入資料中</p><label id="sortl">排序 <select id="sort"><option value="date">開標日近到遠<option value="price">底價低到高<option value="-price">底價高到低<option value="off">低於行情最多<option value="unit">每坪低到高<option value="-m2">面積大到小<option value="post">公告日新到舊</select></label></div><div id="list"></div><button id="next" hidden style="margin-block:12px 30px">再顯示 30 筆</button></section>
+
+<style>.res{padding-block:26px 40px}.big{font-size:52px;line-height:1.1;font-weight:900;color:var(--link)}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:26px 40px;margin-block:18px}.rb{display:grid;grid-template-columns:5em minmax(0,1fr) 7.5em;gap:10px;align-items:center;padding-block:3px}.rb i{display:block;height:18px;background:var(--link)}</style>
+<section data-v="sold" class="w res"><h2>開標結果</h2><p class="soft" id="sdesc"></p><div class="two"><div><p class="big num" id="med"></p><p id="medt"></p></div><div><h3>各縣市加價中位數</h3><div id="cb"></div></div></div>
+<div class="f"><label>來源<select id="ssrc"><option value="">全部<option value="court">法院<option value="moj">行政執行署</select></label><label>縣市<select id="scity"></select></label><label>類別<select id="skind"><option value="">全部<option value="b">房屋<option value="l">土地</select></label><label>關鍵字<input id="sq" placeholder="地址或案號"></label></div>
+<div id="stab" style="margin-top:14px"></div><button id="snext" style="margin-top:12px">再顯示 30 筆</button></section>
+
+<section data-v="unsold" class="w res"><h2>國有土地未標脫</h2><p class="soft">國有財產署最近一年標售但沒有賣出的土地。同一筆地再次標售時，投標總表會標出來。</p><div class="f"><label>縣市<select id="ucity"></select></label><label>關鍵字<input id="uq" placeholder="地段、地號或標號"></label></div><p id="ucount" role="status" style="margin-top:14px"></p><div id="utab"></div><button id="unext" style="margin-top:12px">再顯示 30 筆</button></section>
+
+<style>.sum{background:var(--blue);color:#fff;padding:22px;border-radius:8px}.sum .big{color:#fff}.sum dl{display:grid;grid-template-columns:1fr auto;gap:8px 16px;margin:14px 0 0}.sum dd{margin:0;text-align:end;font-weight:700}</style>
+<section data-v="calc" class="w res"><h2>投標試算</h2><p class="soft" id="cfor">在物件詳情按「帶入試算」，可直接帶入底價。</p><div class="two"><div class="f" style="margin:0;align-content:start">
+<label>底價（元）<input id="c-base" inputmode="numeric" value="8000000"></label><label>預計加價（%）<input id="c-up" inputmode="decimal" value="5"></label>
+<label>保證金（元，空白以底價 20% 估）<input id="c-dep" inputmode="numeric"></label><label>貸款成數（%）<input id="c-loan" inputmode="decimal" value="70"></label>
+<label>年利率（%）<input id="c-rate" inputmode="decimal" value="2.5"></label><label>貸款年數<input id="c-yr" inputmode="numeric" value="30"></label>
+<label>房屋評定現值（元）<input id="c-tax" inputmode="numeric" value="0"></label><label>整修、搬遷等費用（元）<input id="c-etc" inputmode="numeric" value="0"></label></div>
+<div class="sum num"><p>自備資金合計</p><p class="big" id="o-cash"></p><dl id="o"></dl></div></div>
+<p class="small soft">契稅以房屋評定現值 6% 估算；未計登記規費、欠繳管理費與其他負擔。利率與成數為範例值，實際依銀行核貸。得標後的繳款期限以公告為準，貸款須在期限內撥款。</p>
+<h3 style="margin-top:28px">自己投標的順序</h3><ol><li>讀完公告全文，確認點交、占用、應有部分與優先承買權。</li><li>到地政機關調謄本，並到現場看屋況。</li><li>先問銀行能否在繳款期限內撥款。</li><li>依公告準備投標書、身分文件與保證金票據，在期限前投遞。</li><li>得標後依期限繳清尾款；未得標則領回保證金。</li></ol><p><a href="https://www.judicial.gov.tw/tw/cp-1654-4668-db1f5-1.html">司法院：如何購買法拍屋</a></p></section>
+
+<style>#drop{border:2px dashed var(--link);border-radius:8px;padding:28px 18px;min-height:150px;margin-block:14px;background:var(--tint)}</style>
+<section data-v="import" class="w res"><h2>匯入法院公告</h2><p>司法院沒有提供法拍公告的開放介面，所以法院資料由你查詢後帶進來。</p><ol><li>開啟<a href="https://aomp109.judicial.gov.tw/judbp/wkw/WHD1A02.htm">司法院法拍屋查詢系統</a>，選好縣市與日期後按「查詢」。</li><li>按「查詢結果另存Excel」，把檔案選到下面；或把結果表格整個反白複製，貼到下面。</li></ol>
+<div id="drop" tabindex="0" contenteditable="true" role="textbox" aria-label="貼上查詢結果表格">點這裡，貼上查詢結果表格</div><label>或選擇 Excel 檔<input type="file" id="file" accept=".xls,.xlsx,.csv,.htm,.html"></label><p id="imsg" role="status" style="margin-top:12px;font-weight:700"></p><button id="iclear">清除我匯入的資料</button></section>
+
+<section data-v="sources" class="w res"><h2>資料來源與授權</h2><p>本站只使用政府機關公開的資料，沒有取用任何民間法拍網站的內容、圖片或資料庫。</p>
+<div style="margin-top:16px"><table class="stack"><thead><tr><th>內容<th>提供機關與來源<th>授權<th>收錄範圍</thead><tbody id="srcs"></tbody></table></div>
+<h3 style="margin-top:26px">使用前請注意</h3><p style="max-width:44em">本站是非官方的整理工具，與上述機關無隸屬或合作關係。公告可能停拍、變更或撤回，投標前一定要以原機關公告為準。本站不收錄債務人姓名，也不提供代標或投資建議。</p></section>
+</main>
+
+<style>dialog{width:min(760px,calc(100vw - 24px));max-height:88vh;border:0;border-radius:10px;padding:0;background:var(--bg);color:var(--ink)}dialog::backdrop{background:#0009}.dh{background:var(--blue);color:#fff;padding:20px}.dh h2{font-size:24px}.db{padding:18px 20px 24px}.kv{display:grid;grid-template-columns:7em minmax(0,1fr);gap:6px 12px;margin:0 0 16px}.kv dt{color:var(--soft)}.kv dd{margin:0}.acts{display:flex;flex-wrap:wrap;gap:8px;margin-block:14px}.btn{display:inline-block;text-decoration:none}.memo{white-space:pre-line;background:var(--tint);padding:12px 14px;border-radius:6px;overflow-wrap:anywhere}footer{border-top:1px solid var(--line);padding-block:20px 40px;font-size:14px;color:var(--soft)}</style>
+<dialog id="dlg" aria-labelledby="dt"></dialog>
+<footer><div class="w">非官方網站。投標前請以司法院、國有財產署原始公告為準。<a href="#sources">資料來源與授權</a></div></footer>
+<script src="court.js"></script><script src="market.js"></script><script src="app.js"></script>
+</body></html>
