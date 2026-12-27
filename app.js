@@ -47,7 +47,7 @@ function card(t) {
   else { tags.push(t.kind, t.lots.find(x => x[2])?.[2]); if (t.kind === '土地' && t.share) tags.push('備註提到持分'); }
   tags.push(`${t.src === 'fnp' && t.kind === '土地' ? '標示面積 ' : t.src === 'fnp' ? '主要建號 ' : '建物 '}${ping(t.m2)}`);
   return `<article class="it"><div class="when"><b class="num">${md(t.date)}</b><span>${wk(t.date)}</span> <span class="${l >= 0 && l < 4 ? 'hot' : 'soft'}">${l < 0 ? '已過開標日' : l ? `剩 ${l} 天` : '今天開標'}</span></div>
-<div><button class="plate" data-o="${esc(t.id)}">${esc(name(t))}</button><div class="tags">${tags.filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}${(t.failed || []).length ? `<span class="hot">一年內 ${t.failed.length} 次未標脫</span>` : ''}${chip(t.mv)}${t.stop ? '<b class="hot">停標</b>' : ''}</div><p class="small soft">${esc(t.org)}　${esc(t.no)}${t.mark ? '　標別 ' + esc(t.mark) : ''}${t.post ? '　公告 ' + md(t.post) : ''}</p>${view === 'track' && track[t.id]?.note ? `<p>筆記：${esc(track[t.id].note)}</p>` : ''}</div>
+<div><button class="plate" data-o="${esc(t.id)}">${esc(name(t))}</button><div class="tags">${tags.filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}${(t.failed || []).length ? `<span class="hot">一年內 ${t.failed.length} 次未標脫</span>` : ''}${chip(t.mv)}${dropTag(t)}${t.stop ? '<b class="hot">停標</b>' : ''}</div><p class="small soft">${esc(t.org)}　${esc(t.no)}${t.mark ? '　標別 ' + esc(t.mark) : ''}${t.post ? '　公告 ' + md(t.post) : ''}</p>${view === 'track' ? histLine(t) : ''}${view === 'track' && track[t.id]?.note ? `<p>筆記：${esc(track[t.id].note)}</p>` : ''}</div>
 <div class="cost"><b class="num">${wan(t.price)}</b><span class="small soft num">${u ? `每坪約 ${wan(u)}` : '面積含持分，不計每坪'}</span><button class="star" data-s="${esc(t.id)}" aria-pressed="${!!track[t.id]}">${track[t.id] ? '追蹤中' : '追蹤'}</button></div></article>`;
 }
 function list() {
@@ -95,19 +95,39 @@ function detail(id) {
   else if (t.failed.length) kv.push(['未標脫紀錄', t.failed.map(x => x.replace(/-/g, '/')).join('、')]);
   $('dlg').innerHTML = `<div class="dh"><h2 id="dt" tabindex="-1" autofocus style="outline:0">${esc(name(t))}</h2></div><div class="db"><dl class="kv">${kv.map(x => `<dt>${x[0]}</dt><dd>${x[1]}</dd>`).join('')}</dl>
 ${court ? table(['建物', '登記面積', '權利範圍'], t.parts.map(p => [esc(p.addr), ping(p.m2), esc(p.right || '未註明')])) : table(['標示', '標示面積', '使用分區'], t.lots.map(l => [esc(l[0]), ping(l[1]), esc(l[2])]))}
-${market(t.mv)}
+${histLine(t)}${market(t.mv)}
 ${court ? '<p class="small soft" style="margin-top:8px">總底價包含土地。土地筆數與使用情形，請用案號到司法院系統看公告全文。</p>' : t.memo ? `<h3 style="margin-block:16px 6px">公告備註</h3><div class="memo">${esc(t.memo)}</div>` : ''}
 <div class="acts">${court ? '<a class="btn go" href="https://aomp109.judicial.gov.tw/judbp/wkw/WHD1A02.htm">到司法院查公告</a><button data-a="no">複製案號</button>' : ['招標公告', '投標須知', '投標單'].map((x, i) => t.docs[i] ? `<a class="btn${i ? '' : ' go'}" href="${url(t.docs[i])}">${x}</a>` : '').join('') + (t.img ? `<a class="btn" href="${url(t.img)}">位置圖或照片</a>` : '')}
 ${where ? `<a class="btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(where)}">Google 地圖</a>` : ''}<a class="btn" href="https://maps.nlsc.gov.tw/">國土測繪圖查地號</a><button data-a="calc">帶入試算</button></div>
 <label>我的筆記（輸入後自動加入追蹤）<textarea id="note" rows="3">${esc(track[id]?.note || '')}</textarea></label><div class="acts"><button class="star" data-s="${esc(id)}" aria-pressed="${!!track[id]}">${track[id] ? '追蹤中' : '追蹤'}</button><button data-a="x">關閉</button><span id="dmsg" role="status"></span></div></div>`;
   if (!$('dlg').open) $('dlg').showModal();
 }
-function star(id) { if (track[id]) delete track[id]; else track[id] = { note: '', item: items.find(t => t.id === id) || open }; put('ap.track', track); list(); document.querySelectorAll('#dlg [data-s]').forEach(b => { b.setAttribute('aria-pressed', !!track[id]); b.textContent = track[id] ? '追蹤中' : '追蹤'; }); }
+const keyOf = t => !t ? '' : t.src === 'court' ? `c|${t.org}|${t.no}|${t.mark || ''}` : `f|${t.city}|${t.town}|${t.door || (t.lots || []).map(l => l[0]).join(',')}`;
+function star(id) { if (track[id]) delete track[id]; else { const it = items.find(t => t.id === id) || open; if (!it) return; track[id] = { note: '', item: it, key: keyOf(it), since: today, firstPrice: it.price, hist: [{ date: today, price: it.price, round: it.round || '' }] }; } put('ap.track', track); list(); document.querySelectorAll('#dlg [data-s]').forEach(b => { b.setAttribute('aria-pressed', !!track[id]); b.textContent = track[id] ? '追蹤中' : '追蹤'; }); }
+// 追蹤物件跨拍次比對：法院下一拍 id 會變（開標日不同），以法院+案號+標別認同一物件，底價變了就記入歷程
+function trackHist() {
+  const byKey = {}; for (const t of items) { const k = keyOf(t); if (!byKey[k] || t.date > byKey[k].date) byKey[k] = t; }
+  let ch = false;
+  for (const id of Object.keys(track)) {
+    const r = track[id]; if (!r) continue;
+    r.key ??= keyOf(r.item);
+    r.hist ??= [{ date: r.since || today, price: r.firstPrice ?? r.item?.price, round: r.item?.round || '' }];
+    r.firstPrice ??= r.hist[0].price;
+    const t = byKey[r.key]; if (!t) continue;
+    if (r.hist.at(-1).price !== t.price) { r.hist.push({ date: today, price: t.price, round: t.round || '' }); ch = true; }
+    if (t.id !== id) { track[t.id] = r; delete track[id]; ch = true; }
+    if (r.item?.id !== t.id || r.item?.price !== t.price) ch = true;
+    r.item = t;
+  }
+  if (ch) put('ap.track', track);
+}
+const dropTag = t => { const r = track[t.id]; if (!r?.firstPrice || t.price >= r.firstPrice) return ''; const p = (1 - t.price / r.firstPrice) * 100; return `<span class="hot">已降 ${p.toFixed(0)}%（追蹤時 ${wan(r.firstPrice)}）</span>`; };
+const histLine = t => { const h = track[t.id]?.hist; return h?.length > 1 ? `<p class="small">底價歷程：${h.map(x => `${md(x.date)} ${wan(x.price)}${x.round ? '（' + esc(x.round) + '）' : ''}`).join(' → ')}</p>` : ''; };
 function merge(base, extra) { const m = new Map(base.map(t => [t.id || t.no + t.date + t.price, t])); extra.forEach(t => m.set(t.id || t.no + t.date + t.price, t)); return [...m.values()]; }
 function take(r) {
   if (!r.sales.length && !r.sold.length) { $('imsg').textContent = '沒有讀到法拍資料。請確認複製的範圍包含「法院名稱、案號」那幾欄。'; return; }
   const old = get('ap.court', { sales: [], sold: [] }), now = { sales: merge(old.sales.filter(t => t.date >= today), r.sales), sold: merge(old.sold, r.sold) }, ok = put('ap.court', now);
-  items = merge(items, r.sales); sold = merge(sold, r.sold).sort((a, b) => b.date.localeCompare(a.date)); cities(); refresh();
+  items = merge(items, r.sales); trackHist(); sold = merge(sold, r.sold).sort((a, b) => b.date.localeCompare(a.date)); cities(); refresh();
   $('imsg').textContent = `已匯入 ${r.sales.length} 件拍賣公告、${r.sold.length} 件拍定結果。${ok ? '' : '瀏覽器空間不足，重新整理後要再匯入。'}`;
 }
 function cities() { fill('city', items.map(t => t.city)); fill('scity', sold.map(t => t.city)); fill('ucity', uns.map(t => t.city)); }
@@ -136,7 +156,26 @@ $('dlg').addEventListener('click', async e => {
   if (a === 'no') try { await navigator.clipboard.writeText(open.no); $('dmsg').textContent = '已複製案號'; } catch { $('dmsg').textContent = '無法複製，請手動選取案號'; }
   if (a === 'calc') { $('c-base').value = open.price; $('c-dep').value = open.deposit || ''; $('cfor').textContent = `已帶入：${name(open)}`; $('dlg').close(); location.hash = 'calc'; calc(); save(); }
 });
-$('dlg').addEventListener('input', e => { if (e.target.id === 'note') { track[open.id] = { item: open, note: e.target.value }; put('ap.track', track); list(); } });
+$('dlg').addEventListener('input', e => { if (e.target.id === 'note') { track[open.id] = { ...track[open.id], item: open, key: keyOf(open), since: track[open.id]?.since || today, firstPrice: track[open.id]?.firstPrice ?? open.price, hist: track[open.id]?.hist || [{ date: today, price: open.price, round: open.round || '' }], note: e.target.value }; put('ap.track', track); list(); } });
+$('texport').onclick = () => { const blob = new Blob([JSON.stringify({ app: 'taiwan-auction-notices', version: 1, exportedAt: new Date().toISOString(), track }, null, 1)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `拍屋追蹤清單-${today}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); $('cmsg').textContent = `已匯出 ${Object.keys(track).length} 筆追蹤`; };
+$('timport').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text()), inc = j.track || j;
+    if (!inc || typeof inc !== 'object' || Array.isArray(inc)) throw 0;
+    let add = 0, upd = 0;
+    for (const [id, r] of Object.entries(inc)) {
+      if (!r || typeof r !== 'object' || !r.item) continue;
+      const old = track[id];
+      const hist = [...(old?.hist || []), ...(r.hist || [])].filter((x, i, a) => x && a.findIndex(y => y.date === x.date && y.price === x.price) === i).sort((a, b) => a.date.localeCompare(b.date));
+      track[id] = { ...old, ...r, note: r.note || old?.note || '', key: r.key || old?.key || keyOf(r.item), since: [old?.since, r.since].filter(Boolean).sort()[0] || today, firstPrice: old?.firstPrice ?? r.firstPrice ?? hist[0]?.price ?? r.item.price, hist: hist.length ? hist : [{ date: today, price: r.item.price, round: r.item.round || '' }] };
+      old ? upd++ : add++;
+    }
+    trackHist(); put('ap.track', track); list();
+    $('cmsg').textContent = `已匯入：新增 ${add} 筆、更新 ${upd} 筆，目前共 ${Object.keys(track).length} 筆追蹤`;
+  } catch { $('cmsg').textContent = '這個檔案不是追蹤清單匯出檔，無法匯入。'; }
+  e.target.value = '';
+};
 $('copy').onclick = async () => { const s = Object.values(track).map(x => [x.item.date, name(x.item), yuan(x.item.price), x.item.org, x.item.no, x.note].join('\t')).join('\n'); try { await navigator.clipboard.writeText(s); $('cmsg').textContent = '已複製，可貼到試算表'; } catch { $('cmsg').textContent = '瀏覽器不允許複製'; } };
 $('drop').addEventListener('paste', e => { e.preventDefault(); take(Court.fromHTML(e.clipboardData.getData('text/html'))); });
 $('drop').addEventListener('beforeinput', e => e.preventDefault());
@@ -154,7 +193,7 @@ $('iclear').onclick = () => { put('ap.court', { sales: [], sold: [] }); $('imsg'
   try {
     const J = f => fetch('data/' + f).then(r => { if (!r.ok) throw 0; return r.json(); });
     const [c, f, cs, ms, u, m, mk] = await Promise.all(['court.json', 'fnp.json', 'court-sold.json', 'moj-sold.json', 'unsold.json', 'meta.json', 'market.json'].map(J)), mine = get('ap.court', { sales: [], sold: [] });
-    items = merge([...c, ...f], mine.sales); sold = merge([...cs, ...ms], mine.sold).sort((a, b) => b.date.localeCompare(a.date)); uns = u; meta = m; MK = mk;
+    items = merge([...c, ...f], mine.sales); trackHist(); sold = merge([...cs, ...ms], mine.sold).sort((a, b) => b.date.localeCompare(a.date)); uns = u; meta = m; MK = mk;
     cities(); const v = get('ap.form', {}, sessionStorage); if (v.city) { $('city').value = v.city; fill('town', items.filter(t => t.city === v.city).map(t => t.town)); }
     for (const i of [...F, ...C]) if (v[i] != null) $(i).value = v[i];
     if (innerWidth < 700) $('more').open = false;
