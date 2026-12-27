@@ -57,6 +57,25 @@
       catch (e) { if (u.includes('Season')) throw e; log(u, '略過：' + e.message); } }
     return [...seen.values()];
   }
+  // 歷年成交（101 年起）裡各門牌的完工年、建物型態、總樓層與凶宅註記
+  const BAD = /凶宅|兇宅|非自然|自殺|輕生|命案|他殺/, NOTBAD = /非凶宅|非兇宅|無凶宅|不是凶宅/;
+  function facts(text, city, roads, out) {
+    const g = csv(text.replace(/^\uFEFF/, '')), H = Object.fromEntries(g[0].map((h, i) => [h.trim(), i])), v = (r, k) => r[H[k]] || '';
+    for (const r of g.slice(1)) {
+      if (!/建物/.test(v(r, '交易標的'))) continue; const town0 = v(r, '鄉鎮市區').replace(/台/g, '臺'), a = addr(v(r, '土地位置建物門牌'), city, town0), town = town0 === city ? '' : town0;
+      if (!a.no || !roads.has(city + town + a.road)) continue;
+      const b = v(r, '建築完成年月'), y = b.length >= 6 ? +b.slice(0, -4) + 1911 : 0, ty = v(r, '建物型態').replace(/\(.*/, ''), fl = v(r, '總樓層數').replace(/層$/, ''), n = /^[一二三四五六七八九十百]+$/.test(fl) ? cn(fl.replace(/.*百/, '')) : 0, m = v(r, '備註');
+      const o = out[city + town + a.no] ??= [0, '', 0, []]; if (y > 1900) o[0] = y; if (ty && ty !== '其他') o[1] = ty; if (n) o[2] = n;
+      if (BAD.test(m) && !NOTBAD.test(m)) { const d = v(r, '交易年月日'), k = [a.fl, d.length === 7 ? +d.slice(0, 3) + 1911 : 0]; if (!o[3].some(x => x.join() === k.join())) o[3].push(k); }
+    }
+  }
+  async function history(get, site, roads, log = () => {}, last = 99) {
+    const S = await (await get(site + '/DownloadSeason_ajax_list', { method: 'POST' })).text(), R = new Set(roads), out = {};
+    for (const s of [...new Set([...S.matchAll(/value=["'](\d{3}S\d)["']/g)].map(m => m[1]))].sort().slice(-last)) {
+      try { const f = await unzip(await (await get(`${site}/DownloadSeason?season=${s}&type=zip&fileName=lvr_landcsv.zip`)).arrayBuffer(), /^[a-z]_lvr_land_a\.csv$/i); for (const [k, t] of Object.entries(f)) { const c = CITY[k[0].toLowerCase()]; if (c) facts(t, c, R, out); } log(s, Object.keys(out).length); }
+      catch (e) { log(s, '略過：' + e.message); } }
+    return out;
+  }
   const TYPES = ['公寓', '華廈', '住宅大樓', '套房', '透天厝'], RANGE = 2;      // RANGE：取最近幾年的成交
   const median = a => { a = [...a].sort((x, y) => x - y); const h = a.length >> 1; return a.length % 2 ? a[h] : Math.round((a[h - 1] + a[h]) / 2); };
   const ANNEX = /增建|未登記|未辦|未保存|暫編|共同使用|共有部分|公設/, LOW = /地下|B\d|底[一二三四\d]+層/;
@@ -74,7 +93,22 @@
     }
     return m.size ? { list: [...m.values()] } : { why: '純土地或沒有可比的建物' };
   }
-  const keys = items => [...new Set(items.flatMap(t => (units(t).list || []).map(x => x.key)))];
+  // 物件的主要門牌（含持分物件），用來查屋齡、型態與凶宅註記
+  function door(t) {
+    const p = (t.parts || []).find(p => !ANNEX.test(p.addr) && !LOW.test(p.addr) && !(p.share && p.share < .05) && /\d.*號/.test(norm(p.addr))) || (t.parts || [])[0], s = t.door ? t.city + t.town + t.door : p ? p.addr : '';
+    if (!s) return null; const a = addr(s, t.city, t.town); return { ...a, id: t.city + a.town + a.no, key: t.city + a.town + a.road, low: LOW.test(s) };
+  }
+  // 種類與屋齡：同門牌的成交登錄優先，查不到時依樓層推定
+  function classify(t, B, year) {
+    if (t.kind === '土地') return { cls: '土地', sure: true }; const a = door(t); if (!a) return { cls: '', sure: false };
+    const b = a.no && B[a.id] || [0, '', 0, []], ty = b[1]; let cls = '', sure = true;
+    if (/透天|農舍/.test(ty)) cls = '透天'; else if (ty === '公寓') cls = '公寓'; else if (/大樓|華廈/.test(ty)) cls = '大樓'; else if (b[2]) cls = b[2] >= 6 ? '大樓' : a.flat ? '公寓' : '透天';
+    if (cls === '透天' && a.flat && a.fl > 0 || !cls) { sure = false; cls = !a.flat ? '透天' : a.fl >= 6 || /樓之/.test(norm(JSON.stringify(t.parts || t.door))) ? '大樓' : '公寓'; }
+    const car = [...(t.parts || []).map(p => p.addr + (p.share && p.share < .2 && LOW.test(p.addr) ? '車位' : '')), t.memo || ''].join();
+    return { cls, sure, type: ty, floors: b[2], first: a.flat && a.fl === 1, park: /(?<!無)車位|停車/.test(car), built: b[0], age: b[0] ? Math.max(0, year - b[0]) : null, bad: b[3].filter(x => a.flat ? x[0] === a.fl : cls === '透天' && !x[0]).map(x => x[1]), near: b[3].filter(x => !(a.flat ? x[0] === a.fl : cls === '透天' && !x[0])) };
+  }
+  const keys = items => [...new Set(items.flatMap(t => [...(units(t).list || []).map(x => x.key), door(t)?.no && door(t).road ? door(t).key : '']).filter(Boolean))];
+  const pick = (B, items) => { const o = {}; for (const t of items) { const d = door(t); if (d && B[d.id]) o[d.id] = B[d.id]; } return o; };
   function build(tx, want, today) {
     const since = `${+today.slice(0, 4) - RANGE}${today.slice(4)}`, W = new Set(want), roads = {}, towns = {}, comps = {}, a = tx.filter(t => t.date >= since && t.date <= today);
     for (const t of a) { const k = t.city + t.town;
@@ -101,5 +135,5 @@
     }
     return { est: Math.round(est), lv, n, off: Math.round((t.price / est - 1) * 1000) / 10, firm: sure && lv < 3 && U.list.every(x => x.kind !== '透天'), house: U.list.some(x => x.kind === '透天'), near: near.filter((c, i) => near.findIndex(d => d.join() === c.join()) === i).slice(0, 8) };
   }
-  root.Market = { CITY, TYPES, norm, addr, parse, unzip, collect, units, keys, build, value };
+  root.Market = { CITY, TYPES, norm, addr, parse, unzip, collect, history, facts, door, pick, classify, units, keys, build, value };
 })(typeof window === 'undefined' ? globalThis : window);

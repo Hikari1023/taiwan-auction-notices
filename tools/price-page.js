@@ -53,6 +53,24 @@
       catch (e) { if (u.includes('Season')) throw e; log(u, '略過：' + e.message); } }
     return [...seen.values()];
   }
+  const BAD = /凶宅|兇宅|非自然|自殺|輕生|命案|他殺/, NOTBAD = /非凶宅|非兇宅|無凶宅|不是凶宅/;
+  function facts(text, city, roads, out) {
+    const g = csv(text.replace(/^\uFEFF/, '')), H = Object.fromEntries(g[0].map((h, i) => [h.trim(), i])), v = (r, k) => r[H[k]] || '';
+    for (const r of g.slice(1)) {
+      if (!/建物/.test(v(r, '交易標的'))) continue; const town0 = v(r, '鄉鎮市區').replace(/台/g, '臺'), a = addr(v(r, '土地位置建物門牌'), city, town0), town = town0 === city ? '' : town0;
+      if (!a.no || !roads.has(city + town + a.road)) continue;
+      const b = v(r, '建築完成年月'), y = b.length >= 6 ? +b.slice(0, -4) + 1911 : 0, ty = v(r, '建物型態').replace(/\(.*/, ''), fl = v(r, '總樓層數').replace(/層$/, ''), n = /^[一二三四五六七八九十百]+$/.test(fl) ? cn(fl.replace(/.*百/, '')) : 0, m = v(r, '備註');
+      const o = out[city + town + a.no] ??= [0, '', 0, []]; if (y > 1900) o[0] = y; if (ty && ty !== '其他') o[1] = ty; if (n) o[2] = n;
+      if (BAD.test(m) && !NOTBAD.test(m)) { const d = v(r, '交易年月日'), k = [a.fl, d.length === 7 ? +d.slice(0, 3) + 1911 : 0]; if (!o[3].some(x => x.join() === k.join())) o[3].push(k); }
+    }
+  }
+  async function history(get, site, roads, log = () => {}, last = 99) {
+    const S = await (await get(site + '/DownloadSeason_ajax_list', { method: 'POST' })).text(), R = new Set(roads), out = {};
+    for (const s of [...new Set([...S.matchAll(/value=["'](\d{3}S\d)["']/g)].map(m => m[1]))].sort().slice(-last)) {
+      try { const f = await unzip(await (await get(`${site}/DownloadSeason?season=${s}&type=zip&fileName=lvr_landcsv.zip`)).arrayBuffer(), /^[a-z]_lvr_land_a\.csv$/i); for (const [k, t] of Object.entries(f)) { const c = CITY[k[0].toLowerCase()]; if (c) facts(t, c, R, out); } log(s, Object.keys(out).length); }
+      catch (e) { log(s, '略過：' + e.message); } }
+    return out;
+  }
   const TYPES = ['公寓', '華廈', '住宅大樓', '套房', '透天厝'], RANGE = 2;
   const median = a => { a = [...a].sort((x, y) => x - y); const h = a.length >> 1; return a.length % 2 ? a[h] : Math.round((a[h - 1] + a[h]) / 2); };
   function build(tx, want, today) {
@@ -65,8 +83,13 @@
     for (const k in comps) comps[k] = comps[k].sort((x, y) => x.date < y.date ? 1 : -1).slice(0, 100).map(t => [t.no.slice(t.road.length), t.fl, TYPES.indexOf(t.type), t.date, Math.round(t.total / 1e4), +t.m.toFixed(1), t.u, t.built]);
     return { since, to: a.reduce((m, t) => t.date > m ? t.date : m, ''), n: a.length, towns: sum(towns, 10), roads: sum(roads, 5), comps };
   }
-  root.Market = { collect, build };
+  root.Market = { addr, collect, build, history };
 })(window);
-// 在內政部下載頁執行。KEYS 換成 apply.mjs 印出的路段清單
+// 在內政部下載頁執行。路段來自網址 # 後面的清單（由法院分頁帶過來，見 ROUTINE.md），或事先設定的 window.KEYS
+window.unzip64 = async s => new Response(new Blob([Uint8Array.from(atob(s), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
 window.PriceJob = { log: [] };
-Market.collect((u, o) => fetch(u, o), '', (...a) => PriceJob.log.push(a)).then(x => { PriceJob.tx = x; }, e => { PriceJob.error = e.message; });
+(async J => { try {
+  const K = new Set(window.KEYS || []); if (location.hash.length > 9) for (const [p, a] of JSON.parse(await unzip64(decodeURIComponent(location.hash.slice(1))))) { const [c, t] = p.split(' '), x = Market.addr(a, c.replace('台', '臺'), t || ''); if (x.no && x.road) K.add(c.replace('台', '臺') + x.town + x.road); }
+  if (!K.size) throw Error('沒有路段清單'); J.keys = K.size; const g = (u, o) => fetch(u, o), log = (...a) => J.log.push(a);
+  J.tx = await Market.collect(g, '', log); J.market = Market.build(J.tx, [...K], new Date(Date.now() + 288e5).toISOString().slice(0, 10)); J.tx = null; J.buildings = await Market.history(g, '', [...K], log); J.done = true;
+} catch (e) { J.error = e.message; } })(PriceJob);

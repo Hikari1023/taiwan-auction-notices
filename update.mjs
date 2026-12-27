@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // 自動更新國有財產署、行政執行署、實價登錄資料。需要 Node.js 20.12 以上，不用安裝套件。
 //   node update.mjs             全部更新
-//   node update.mjs --no-price  不更新實價登錄（少下載約 150 MB）
+//   node update.mjs --no-price  不更新實價登錄（少下載約 300 MB）
+//   node update.mjs --history   一併重讀 101 年起的登錄，補齊屋齡與種類（多下載約 700 MB）
 // 法院公告沒有開放介面，請在網站「匯入法院公告」頁更新。
 import './official.js'; import './market.js';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -26,8 +27,13 @@ const save = (f, a) => { if (!a.length) throw Error(f + ' 沒有資料，保留�
 const step = async (name, fn) => { try { await fn(); } catch (e) { bad++; console.error(`${name}未更新，沿用舊檔：${e.message}`); } };   // 一個來源失敗，不影響其他來源
 await step('國有財產署', async () => { const u = Official.unsold(await json(FNP + '9659')), s = Official.sales(await json(FNP + '9655'), u); save('unsold.json', u); save('fnp.json', s); meta.fnp = today; });
 await step('行政執行署', async () => { save('moj-sold.json', Official.sold(await json(await mojUrl()))); meta.moj = today; });
+const listed = () => [...read('court.json', []), ...read('fnp.json', []), ...[...read('court-sold.json', []), ...read('moj-sold.json', [])].map(t => ({ ...t, parts: t.kind === '土地' ? [] : [{ addr: t.addr, share: 1 }] }))];
 if (!process.argv.includes('--no-price')) await step('實價登錄', async () => {
-  const tx = await Market.collect(get, PRICE, (u, n) => console.log(' ', u, n)), m = Market.build(tx, Market.keys([...read('court.json', []), ...read('fnp.json', [])]), today);
+  const log = (u, n) => console.log(' ', u, n), all = listed(), old = read('buildings.json', {}), tx = await Market.collect(get, PRICE, log), m = Market.build(tx, Market.keys(all), today);
   if (m.n < 1000 && !process.env.PRICE_URL) throw Error('筆數異常'); writeFileSync(new URL('market.json', dir), JSON.stringify(m)); meta.price = today; console.log('market.json', m.n);
+  // 屋齡、種類、凶宅註記：加 --history 讀 101 年起全部季檔（約 700 MB），否則只補最近 8 季
+  const now = await Market.history(get, PRICE, Market.keys(all), log, process.argv.includes('--history') ? 99 : 8);
+  for (const k in now) if (old[k]) { const a = old[k], b = now[k]; now[k] = [b[0] || a[0], b[1] || a[1], b[2] || a[2], [...new Map([...a[3], ...b[3]].map(x => [x.join(), x])).values()]]; }
+  const B = Market.pick({ ...old, ...now }, all); writeFileSync(new URL('buildings.json', dir), JSON.stringify(B)); console.log('buildings.json', Object.keys(B).length);
 });
 writeFileSync(new URL('meta.json', dir), JSON.stringify(meta)); process.exitCode = bad ? 1 : 0;
