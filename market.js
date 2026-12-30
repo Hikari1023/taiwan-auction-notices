@@ -65,7 +65,8 @@
       if (!/建物/.test(v(r, '交易標的'))) continue; const town0 = v(r, '鄉鎮市區').replace(/台/g, '臺'), a = addr(v(r, '土地位置建物門牌'), city, town0), town = town0 === city ? '' : town0;
       if (!a.no || !roads.has(city + town + a.road)) continue;
       const b = v(r, '建築完成年月'), y = b.length >= 6 ? +b.slice(0, -4) + 1911 : 0, ty = v(r, '建物型態').replace(/\(.*/, ''), fl = v(r, '總樓層數').replace(/層$/, ''), n = /^[一二三四五六七八九十百]+$/.test(fl) ? cn(fl.replace(/.*百/, '')) : 0, m = v(r, '備註');
-      const o = out[city + town + a.no] ??= [0, '', 0, []]; if (y > 1900) o[0] = y; if (ty && ty !== '其他') o[1] = ty; if (n) o[2] = n;
+      const o = out[city + town + a.no] ??= [0, '', 0, [], [{}, {}, {}]], vote = (i, k) => { if (k) o[4][i][k] = (o[4][i][k] || 0) + 1; };
+      vote(0, y > 1900 ? y : 0); vote(1, ty && ty !== '其他' ? ty : ''); vote(2, n);   // 同門牌多筆申報可能不一致，先計票，history 結束取多數
       if (BAD.test(m) && !NOTBAD.test(m)) { const d = v(r, '交易年月日'), k = [a.fl, d.length === 7 ? +d.slice(0, 3) + 1911 : 0]; if (!o[3].some(x => x.join() === k.join())) o[3].push(k); }
     }
   }
@@ -74,6 +75,8 @@
     for (const s of [...new Set([...S.matchAll(/value=["'](\d{3}S\d)["']/g)].map(m => m[1]))].sort().slice(-last)) {
       try { const f = await unzip(await (await get(`${site}/DownloadSeason?season=${s}&type=zip&fileName=lvr_landcsv.zip`)).arrayBuffer(), /^[a-z]_lvr_land_a\.csv$/i); for (const [k, t] of Object.entries(f)) { const c = CITY[k[0].toLowerCase()]; if (c) facts(t, c, R, out); } log(s, Object.keys(out).length); }
       catch (e) { log(s, '略過：' + e.message); } }
+    const mode = c => Object.entries(c).sort((a, b) => b[1] - a[1])[0]?.[0];
+    for (const o of Object.values(out)) { o[0] = +mode(o[4][0]) || 0; o[1] = mode(o[4][1]) || ''; o[2] = +mode(o[4][2]) || 0; delete o[4]; }
     return out;
   }
   const TYPES = ['公寓', '華廈', '住宅大樓', '套房', '透天厝'], RANGE = 2;      // RANGE：取最近幾年的成交
