@@ -12,21 +12,35 @@ const DATA = process.env.DATA_URL || 'https://data.gov.tw', MOJ_LAST = 'https://
 const today = new Date(Date.now() + 288e5).toISOString().slice(0, 10), meta = read('meta.json', {}); let bad = 0;
 const get = async (u, o = {}) => { const r = await fetch(u, { ...o, headers: { 'User-Agent': 'auction-notice-reader/2.0', ...(o.type && { 'Content-Type': o.type }) }, signal: AbortSignal.timeout(180000) }); if (!r.ok) throw Error(`HTTP ${r.status} ${u}`); return r; };
 const json = async u => JSON.parse((await (await get(u)).text()).replace(/^\uFEFF/, ''));
-// 行政執行署每季上架一個新資料集，標題像「行政執行署115年至第二季止所屬分署已拍定不動產資料」，這裡挑最新一季
-async function mojUrl() {
-  if (process.env.MOJ_URL) return process.env.MOJ_URL;
+// 行政執行署每季上架一個新資料集（季末後約 1–17 天，多在次月上旬），標題像「行政執行署115年至第二季止所屬分署已拍定不動產資料」。
+// 偵測必須帶民國年份查詢：不帶年份的關鍵字搜尋只回舊年份資料集，找不到最新一季（2026-12-30 實測）。
+// 資料檔在 www.tpk.moj.gov.tw，該主機擋機房 IP（本機與 GitHub Actions 皆連不上），所以平日只偵測、不抓取：
+// id 與 meta.mojId 相同就跳過（不算失敗）；新一季上架才嘗試抓取，抓不到就標記 mojPending 待瀏覽器下載，不讓整體更新失敗。
+async function mojLatest() {
+  const roc = +today.slice(0, 4) - 1911; let best = null;
+  for (const y of [roc, roc - 1]) {
+    const q = await (await get(DATA + '/api/front/dataset/list', { method: 'POST', type: 'application/json', body: JSON.stringify({ bool: [{ fulltext: { value: `行政執行署${y}年 已拍定不動產` } }], filter: [], page_num: 1, page_limit: 50, tids: [], sort: '_score_desc' }) })).json();
+    for (const r of q.payload.search_result) { const m = r.title.match(/^行政執行署(\d{3})年.*?第([一二三四1-4])季止.*已拍定不動產/); if (m) { const at = +m[1] * 10 + ('一二三四'.indexOf(m[2]) + 1 || +m[2]); if (!best || at > best.at) best = { id: +r.nid, at, title: r.title }; } }
+  }
+  return best;
+}
+async function mojStep() {
+  if (process.env.MOJ_URL) { save('moj-sold.json', Official.sold(await json(process.env.MOJ_URL))); meta.moj = today; delete meta.mojPending; return; }
+  const best = await mojLatest();
+  if (!best) { console.error('行政執行署：data.gov.tw 查不到資料集，沿用舊檔'); return; }
+  if (best.id === meta.mojId) { console.log('行政執行署：無新一季（最新', best.id, '），跳過'); return; }
+  console.log('行政執行署新一季已上架：', best.id, best.title);
   try {
-    const q = await (await get(DATA + '/api/front/dataset/list', { method: 'POST', type: 'application/json', body: JSON.stringify({ bool: [{ fulltext: { value: '行政執行署 已拍定不動產' } }], filter: [], page_num: 1, page_limit: 50, tids: [], sort: '_score_desc' }) })).json();
-    const best = q.payload.search_result.map(r => { const m = r.title.match(/^行政執行署(\d{3})年.*?第([一二三四1-4])季止.*已拍定不動產/); return m && { id: +r.nid, at: +m[1] * 10 + ('一二三四'.indexOf(m[2]) + 1 || +m[2]) }; }).filter(Boolean).sort((a, b) => b.at - a.at)[0];
     const d = (await json(`${DATA}/api/v2/rest/dataset/${best.id}`)).result.distribution.find(x => x.resourceFormat === 'JSON');
-    if (/^https:\/\/www\.tpk\.moj\.gov\.tw\//.test(d.resourceDownloadUrl)) { console.log('行政執行署資料集', best.id); meta.mojId = best.id; return d.resourceDownloadUrl; }
-  } catch (e) { console.error('找不到新一季資料集，改用上次的網址：' + e.message); }
-  return MOJ_LAST;
+    if (!/^https:\/\/www\.tpk\.moj\.gov\.tw\//.test(d.resourceDownloadUrl)) throw Error('下載網址異常');
+    save('moj-sold.json', Official.sold(await json(d.resourceDownloadUrl)));
+    meta.moj = today; meta.mojId = best.id; delete meta.mojPending;
+  } catch (e) { meta.mojPending = best.id; console.error(`行政執行署新版 ${best.id} 待抓取（直抓失敗：${e.message}），沿用舊檔，請用瀏覽器下載後以 MOJ_URL 匯入`); }
 }
 const save = (f, a) => { if (!a.length) throw Error(f + ' 沒有資料，保留舊檔'); writeFileSync(new URL(f, dir), '[\n' + a.map(x => JSON.stringify(x)).join(',\n') + '\n]\n'); console.log(f, a.length); };
 const step = async (name, fn) => { try { await fn(); } catch (e) { bad++; console.error(`${name}未更新，沿用舊檔：${e.message}`); } };   // 一個來源失敗，不影響其他來源
 await step('國有財產署', async () => { const u = Official.unsold(await json(FNP + '9659')), s = Official.sales(await json(FNP + '9655'), u); save('unsold.json', u); save('fnp.json', s); meta.fnp = today; });
-await step('行政執行署', async () => { save('moj-sold.json', Official.sold(await json(await mojUrl()))); meta.moj = today; });
+await step('行政執行署', mojStep);
 const listed = () => [...read('court.json', []), ...read('fnp.json', []), ...[...read('court-sold.json', []), ...read('moj-sold.json', [])].map(t => ({ ...t, parts: t.kind === '土地' ? [] : [{ addr: t.addr, share: 1 }] }))];
 if (!process.argv.includes('--no-price')) await step('實價登錄', async () => {
   const log = (u, n) => console.log(' ', u, n), all = listed(), old = read('buildings.json', {}), tx = await Market.collect(get, PRICE, log), m = Market.build(tx, Market.keys(all), today);
