@@ -140,7 +140,7 @@ function calc() {
 }
 function detail(id) {
   const t = uni.find(x => x.id === id) || (track[id] && { state: 'other', k: {}, ...track[id].item }); if (!t) return; open = t;
-  const court = t.src === 'court', a = t.door || t.parts?.[0]?.addr || '', where = a ? (a.startsWith(t.city) ? a : t.city + t.town + a) : '', k = t.k || {};
+  const court = t.src === 'court', where = [t.door, ...(t.parts || []).map(p => p.addr)].map(a => Market.mapAddr(a, t.city, t.town)).find(Boolean) || '', k = t.k || {};
   const kv = [[t.price0 ? '公告現值' : '底價', `<b>${yuan(t.price)}</b>${unit(t) ? `，每坪約 ${wan(unit(t))}` : ''}`], ...(t.got ? [['成交價', `<b>${yuan(t.got)}</b>`]] : []), ['拍賣情況', esc(when(t))], ...(t.got || t.price0 ? [] : [['保證金', t.deposit ? yuan(t.deposit) : '依法院公告']]), [t.buy ? (t.date > today ? '應買截止日' : '應買公告日') : '開標日', `${t.date.replace(/-/g, '/')} ${wk(t.date)}${t.round && !t.buy ? '，' + esc(t.round) : ''}`], [court ? '法院' : '機關', esc(t.org)], [t.src === 'fnp' ? '標號' : '案號', esc(t.no) + (t.sec ? `（${esc(t.sec)}）` : '') + (t.mark ? `，標別 ${esc(t.mark)}` : '')]];
   if (t.kind !== '土地') kv.push(['種類', `${esc(k.cls || '無法判斷')}${k.sure ? `，同門牌登錄為${esc(k.type || k.cls)}${k.floors ? `，共 ${k.floors} 層` : ''}` : '，依樓層推定'}`], ['屋齡', k.age != null ? `約 ${k.age} 年（${k.built} 年完工，依實價登錄）` : '查不到同門牌的登錄，請看謄本']);
   if (k.bad?.length) kv.push(['凶宅註記', `<span class="hot">${k.bad[0] ? `同門牌${k.bad.filter(Boolean).join('、')}年成交備註` : '公告備註'}提到非自然死亡等情形，請自行查證</span>`]);
@@ -154,7 +154,8 @@ ${(() => { const rel = uni.filter(x => x.org === t.org && x.no === t.no && x.id 
 ${market(t.mv)}
 ${court ? '<p class="small soft" style="margin-top:8px">房屋面積只算主建物，不含公共設施。' + courtHelp(t) + '</p>' : t.memo ? `<h3 style="margin-block:16px 6px">公告備註</h3><div class="memo">${esc(t.memo)}</div>` : ''}
 <div class="acts">${court ? courtActs(t) : t.src === 'moj' ? `<a class="btn go" href="${url(t.url)}">行政執行署公告</a><button data-a="no">複製案號</button>` : ['招標公告', '投標須知', '投標單'].map((x, i) => t.docs[i] ? `<a class="btn${i ? '' : ' go'}" href="${url(t.docs[i])}">${x}</a>` : '').join('') + (t.img ? `<a class="btn" href="${url(t.img)}">位置圖或照片</a>` : '')}
-${where ? `<a class="btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(where)}">Google 地圖</a><a class="btn" href="https://www.google.com/maps/@?api=1&map_action=pano&query=${encodeURIComponent(where)}">Google 街景</a>` : ''}<a class="btn" href="https://maps.nlsc.gov.tw/">國土測繪圖查地號</a><button data-a="calc">帶入試算</button></div>
+${where ? ext(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(where)}`, 'Google 地圖', 'btn') : ''}<a class="btn" href="https://maps.nlsc.gov.tw/">國土測繪圖查地號</a><button data-a="calc">帶入試算</button></div>
+${where ? `<p class="small soft">地圖查詢：${esc(where)}。要看街景，在電腦上把地圖右下角的小黃人拖到標記旁的路上。</p>` : ''}
 <label>我的筆記（輸入後自動加入追蹤）<textarea id="note" rows="3">${esc(track[id]?.note || '')}</textarea></label><div class="acts"><button class="star" data-s="${esc(id)}" aria-pressed="${!!track[id]}">${track[id] ? '追蹤中' : '追蹤'}</button><button data-a="x">關閉</button><span id="dmsg" role="status"></span></div></div>`;
   if (!$('dlg').open) $('dlg').showModal();
 }

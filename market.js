@@ -16,6 +16,21 @@
     const no = a.match(/^(.*?\d+(?:之\d+)?號)/), road = a.match(/^(\D+?(?:大道|路|街)(?:\d+段)?)/) || a.match(/^(\D{2,8}?)(?=\d)/);
     return { town: town === city ? '' : town, road: road ? road[1] : '', no: no ? no[1] : '', fl: +((a.match(/(\d+)樓/) || [])[1] || 0), flat: /號.*\d+[樓層]|樓之/.test(a) };
   }
+  // 公告地址 → Google 地圖查得到的門牌：全形轉半形，去掉里鄰、樓層、附註與多餘門牌。沒有門牌號碼時回傳空字串
+  function mapAddr(s, city, town) {
+    let a = String(s || '').replace(/[\uff01-\uff5e]/g, c => String.fromCharCode(c.charCodeAt(0) - 65248)).replace(/巿/g, '市').replace(/台(?=[北中南東灣])/g, '臺').replace(/[台臺]臺/, '臺').replace(/[–—─]/g, '-').replace(/\s/g, '');
+    const now = a.match(/(?:現編為|整編後[為:]|整編為|門牌號碼[為:]?|門牌[為:])([^()]*?\d號)/);      // 有新門牌或另註門牌時用那一個
+    a = (now ? now[1] : a).replace(/\([^)]*\)/g, '').replace(/^門牌/, '');
+    if (a.startsWith(city)) a = a.slice(city.length);
+    const w = a.match(/^((?:前鎮|平鎮|左鎮|新市)區|[^\d路街]{1,3}?[鄉鎮市區])(?!路|街|\d)/);
+    const at = town ? a.indexOf(town) : -1;      // 前面可能有寫漏字的縣市，如「高雄楠梓區」
+    if (at === 0 || at > 0 && at < 4) a = a.slice(at + town.length); else if (w && town) { town = w[1]; a = a.slice(town.length); }
+    // 沒有路名的鄉村門牌要靠村里名稱才找得到，只去掉鄰
+    a = a.replace(/^([^\d路街道段巷弄號]{1,3}[村里])((?:\d+|[一二三四五六七八九十]+)鄰)?(?=[^\d路街]{2,}(?:大道|路|街))/, '').replace(/(?:\d+|[一二三四五六七八九十]+)鄰/, '').replace(/臨(?=\d)/, '');
+    a = a.replace(/(\d+(?:[之-]\d+)?)號?(?:[、,及]\d+(?:[之-]\d+)?)+號/, '$1號');
+    const m = a.match(/^([^、\/;,。]*?\d+)號(?!碼|機坪)(?:之([\d一二三四五六七八九十]+)(?![\d樓層]))?/);
+    return m ? city + (town === city ? '' : town || '') + m[1] + (m[2] ? '之' + m[2] : '') + '號' : '';
+  }
   function csv(t) {
     const out = []; let r = [], f = '', q = false;
     for (let i = 0; i < t.length; i++) { const c = t[i];
@@ -138,5 +153,5 @@
     }
     return { est: Math.round(est), lv, n, off: Math.round((t.price / est - 1) * 1000) / 10, firm: sure && lv < 3 && U.list.every(x => x.kind !== '透天'), house: U.list.some(x => x.kind === '透天'), near: near.filter((c, i) => near.findIndex(d => d.join() === c.join()) === i).slice(0, 8) };
   }
-  root.Market = { CITY, TYPES, norm, addr, parse, unzip, collect, history, facts, door, pick, classify, units, keys, build, value };
+  root.Market = { CITY, TYPES, norm, addr, mapAddr, parse, unzip, collect, history, facts, door, pick, classify, units, keys, build, value };
 })(typeof window === 'undefined' ? globalThis : window);
