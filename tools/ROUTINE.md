@@ -16,7 +16,7 @@
        const land=c=>/土地拍賣底價|段\s.*小段/.test(c),m=new Map();for(const r of [...CourtJob.sales,...CourtJob.buy,...CourtJob.stop,...CourtJob.sold])if(!land(r[4])){const a=r[4].split('\n')[0];m.set(r[3]+a,[r[3],a])}
        const z=(await zip64(JSON.stringify([...m.values()]))).slice(3);setTimeout(()=>{location.href='https://plvr.land.moi.gov.tw/DownloadOpenData#'+encodeURIComponent(z)},300);z.length
 
-   再執行 tools/price-page.js 全文，約 4 分鐘後 PriceJob.done 為 true。輸出 `zip64(JSON.stringify(PriceJob.market))` 為 market、`zip64(JSON.stringify(PriceJob.buildings))` 為 buildings，再執行 `node tools/apply.mjs <工具結果資料夾> --price`。
+   再執行 tools/price-page.js 全文，約 4 分鐘後 PriceJob.done 為 true。輸出 `zip64(JSON.stringify(PriceJob.market))` 為 market、`zip64(JSON.stringify(PriceJob.buildings))` 為 buildings，再執行 `node tools/apply.mjs <工具結果資料夾> --price`。這個流程不會更新 data/deals/（附近實價登錄），那要用 `node update.mjs`。
 5. 用 publish_files（mode patch）更新有變動的 data/*.json。不要改其他檔案。
 
 apply.mjs 遇到缺段或筆數異常時會停止且不寫入，這時不要發布那一項。

@@ -5,7 +5,7 @@
 //   node update.mjs --history   一併重讀 101 年起的登錄，補齊屋齡與種類（多下載約 700 MB）
 // 法院公告沒有開放介面，請在網站「匯入法院公告」頁更新。
 import './official.js'; import './market.js';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 const { Official, Market } = globalThis, dir = new URL('./data/', import.meta.url), read = (f, z) => existsSync(new URL(f, dir)) ? JSON.parse(readFileSync(new URL(f, dir), 'utf8')) : z;
 const FNP = process.env.FNP_URL || 'https://od.fnp.gov.tw/api/Json/', PRICE = process.env.PRICE_URL || 'https://plvr.land.moi.gov.tw';
 const DATA = process.env.DATA_URL || 'https://data.gov.tw', MOJ_LAST = 'https://www.tpk.moj.gov.tw/media/20746023/' + encodeURIComponent('不動產已拍定標的資料') + '.json?mediaDL=true';
@@ -43,8 +43,10 @@ await step('國有財產署', async () => { const u = Official.unsold(await json
 await step('行政執行署', mojStep);
 const listed = () => [...read('court.json', []), ...read('fnp.json', []), ...[...read('court-sold.json', []), ...read('moj-sold.json', [])].map(t => ({ ...t, parts: t.kind === '土地' ? [] : [{ addr: t.addr, share: 1 }] }))];
 if (!process.argv.includes('--no-price')) await step('實價登錄', async () => {
-  const log = (u, n) => console.log(' ', u, n), all = listed(), old = read('buildings.json', {}), tx = await Market.collect(get, PRICE, log), m = Market.build(tx, Market.keys(all), today);
+  const log = (u, n) => console.log(' ', u, n), all = listed(), old = read('buildings.json', {}), D = Market.deals([...all, ...read('unsold.json', []).map(t => ({ ...t, kind: '土地' }))], today), tx = await Market.collect(get, PRICE, log, D), m = Market.build(tx, Market.keys(all), today);
   if (m.n < 1000 && !process.env.PRICE_URL) throw Error('筆數異常'); writeFileSync(new URL('market.json', dir), JSON.stringify(m)); meta.price = today; console.log('market.json', m.n);
+  // 附近實價登錄：每個縣市一個檔案，點開物件才載入
+  mkdirSync(new URL('deals/', dir), { recursive: true }); for (const [k, d] of Object.entries(D.out())) writeFileSync(new URL(`deals/${k}.json`, dir), JSON.stringify(d)); console.log('deals 到', m.to);
   // 屋齡、種類、凶宅註記：加 --history 讀 101 年起全部季檔（約 700 MB），否則只補最近 8 季
   const now = await Market.history(get, PRICE, Market.keys(all), log, process.argv.includes('--history') ? 99 : 8);
   for (const k in now) if (old[k]) { const a = old[k], b = now[k]; now[k] = [b[0] || a[0], b[1] || a[1], b[2] || a[2], [...new Map([...a[3], ...b[3]].map(x => [x.join(), x])).values()]]; }

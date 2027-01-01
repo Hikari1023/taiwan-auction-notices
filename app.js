@@ -85,26 +85,41 @@ function market(v) {
   if (!v) return ''; const h = '<h3 style="margin-block:18px 6px">實價登錄行情</h3>';
   if (v.why) return `${h}<p class="soft">${esc(v.why)}，不估行情。</p>`;
   return `${h}<p><b>估計市價 ${wan(v.est)}</b>，底價${v.firm ? gap(v) : `約為市價的 ${Math.round(100 + v.off)}%`}。依${LV[v.lv]}近兩年 ${v.n} 筆成交的中位數計算。</p>${v.firm ? '' : `<p class="hot">${v.house ? '透天厝的土地大小差異大' : '附近沒有足夠的相近坪數成交'}，這個估價只能粗略參考。</p>`}
-${v.near.length ? table(['成交日', '門牌', '主建物面積', '總價', '每坪單價'], v.near.map(c => [c[4].replace(/-/g, '/'), `${esc(c[0] + c[1])}${c[2] ? ` ${c[2]}樓` : ''}<br><span class="small soft">${esc(Market.TYPES[c[3]] || '')}${c[8] ? `，${c[8]} 年完工` : ''}</span>`, ping(c[6]), wan(c[5] * 1e4), wan(c[7] / P)])) : ''}
-<p class="small soft">單價是扣除車位後的總價除以主建物面積，會比一般含公設的單價高。沒有調整樓層、屋齡、屋況與占用情形。</p>`;
+<p class="small soft">用主建物面積估算，不含公設。沒有調整樓層、屋齡、屋況與占用情形。</p>`;
 }
-// 附近實價登錄：同路段成交，預設看同巷或門牌相差 100 號內
-const NEAR = { near: ['附近（同巷或相差 100 號內）', c => c.rel < 3 || c.gap != null && c.gap <= 100], same: ['同門牌', c => c.rel === 0], road: ['整條路段', () => true] };
-const NTYPE = { '': ['全部種類', () => true], apt: ['公寓', c => c.type === 0], tall: ['華廈、大樓、套房', c => c.type > 0 && c.type < 4], house: ['透天厝', c => c.type === 4] };
-const hasNear = t => t.kind !== '土地' && !!Market.door(t)?.road;
+// 附近實價登錄：點開物件時載入該縣市的成交，房屋看路段、土地看地段
+const TOWN = ['同行政區最近成交', c => c.rel === 4], NEAR = { near: ['附近（同巷或相差 100 號內）', c => c.rel < 3 || c.rel < 4 && c.gap != null && c.gap <= 100], same: ['同門牌', c => c.rel === 0], road: ['整條路段', c => c.rel < 4], town: TOWN }, LNEAR = { same: ['同地號或同母號', c => c.rel < 2], road: ['整個地段', c => c.rel < 4], town: TOWN };
+const NTYPE = { '': ['全部種類', () => true], apt: ['公寓', c => c.type === 0], tall: ['華廈、大樓、套房', c => c.type > 0 && c.type < 4], house: ['透天厝', c => c.type === 4], etc: ['店面、辦公、廠房等', c => c.type > 4] };
+const ZONE = z => /道路|交通|公園|學校|文教|綠地|公共|機關|廣場|停車|水利|河川|溝|墳墓|殯葬|特定目的/.test(z) ? 'pub' : /農|養殖/.test(z) ? 'farm' : /丁種|工業/.test(z) ? 'ind' : /住|商|[甲乙丙]種建築|鄉村區/.test(z) ? 'home' : /林業|保護|保育|保安|國土|山坡/.test(z) ? 'wood' : 'etc';
+const LTYPE = { '': ['全部分區', () => true], ...Object.fromEntries([['home', '住宅、商業與建地'], ['farm', '農地'], ['ind', '工業用地'], ['wood', '林地與保護區'], ['pub', '道路與公共設施用地'], ['etc', '其他或未註明']].map(([k, x]) => [k, [x, c => ZONE(c.zone) === k]])) };
+const hasNear = t => !!Market.spot(t), sec = s => s.replace(/(\d)段/g, (_, n) => '零一二三四五六七八九'[n] + '段'), per = u => u / P < 1e4 ? yuan(u / P) : wan(u / P), ymd = s => s.replace(/-/g, '/');
+const CODE = Object.fromEntries(Object.entries(Market.CITY).map(([k, v]) => [v, k])), DL = {};
+const deals = city => DL[city] ??= !CODE[city] ? Promise.resolve(null) : fetch(`data/deals/${CODE[city]}.json`).then(r => { if (r.ok) return r.json(); if (r.status === 404) return null; throw 0; }).catch(e => { delete DL[city]; throw e; });
 let nr = null;
-function nearOpen(t) {
-  const d = Market.nearby(t, MK); if (!d) return; nr = { d, n: 20, range: 'near', type: { 公寓: 'apt', 大樓: 'tall', 透天: 'house' }[t.k?.cls] || '' };
-  const has = () => d.list.some(c => NEAR[nr.range][1](c) && NTYPE[nr.type][1](c)); if (!has()) nr.type = ''; if (!has()) nr.range = 'road';      // 沒有成交就放寬
-  nearDraw(); $('near').hidden = false; $('near').scrollIntoView({ block: 'start' });
+async function nearOpen(t, go) {
+  const box = $('near'); if (!hasNear(t)) return; box.hidden = false; box.innerHTML = '<h3 style="margin-block:18px 6px">附近實價登錄</h3><p class="soft">載入中</p>'; if (go) box.scrollIntoView({ block: 'start' });
+  let D; try { D = await deals(t.city); } catch { if (open === t) box.innerHTML = '<h3 style="margin-block:18px 6px">附近實價登錄</h3><p>載入失敗。<button data-a="near">再試一次</button></p>'; return; }
+  if (open !== t) return; const d = Market.nearby(t, D), N = d.land ? LNEAR : NEAR, T = d.land ? LTYPE : NTYPE;
+  nr = { t, d, D, N, T, n: 10, type: d.land ? '' : { 公寓: 'apt', 大樓: 'tall', 透天: 'house' }[t.k?.cls] || '' };
+  const first = () => (d.land ? ['road', 'town'] : ['near', 'road', 'town']).find(r => d.list.some(c => !c.odd && N[r][1](c) && T[nr.type][1](c)));
+  nr.range = first() || ''; if (nr.range !== 'near' && nr.type) { const k = nr.type; nr.type = ''; const r = first(); if (r && r !== nr.range) nr.range = r; else nr.type = k; }      // 沒有同種類的成交就放寬
+  nr.range ||= 'road'; nearDraw(); if (go) box.scrollIntoView({ block: 'start' });
 }
 function nearDraw() {
-  const { d, range, type } = nr, a = d.list.filter(c => NEAR[range][1](c) && NTYPE[type][1](c)), opt = (o, v) => Object.entries(o).map(([k, x]) => `<option value="${k}"${k === v ? ' selected' : ''}>${x[0]}`).join('');
-  const rel = c => ['同門牌', '同巷弄', '同巷', ''][c.rel] || (c.gap == null ? '同路段' : c.gap <= 2 ? '相鄰' : `相差約 ${c.gap} 號`), lvr = `<a class="btn" data-a="lvr" href="https://lvr.land.moi.gov.tw/" target="_blank" rel="noopener">到內政部查更多（自動複製路名）</a>`;
-  $('near').innerHTML = `<h3 style="margin-block:18px 6px">附近實價登錄：${esc(d.town + d.road)}</h3>` + (d.list.length ? `<div class="f" style="margin-block:6px 10px"><label>範圍<select data-n="range">${opt(NEAR, range)}</select></label><label>種類<select data-n="type">${opt(NTYPE, type)}</select></label></div>
-<p>${a.length ? `<b>${a.length} 筆成交，每坪中位數 ${wan(Market.median(a.map(c => c.u)) / P)}</b>` : '這個條件沒有成交，請放寬範圍或種類。'}</p>
-${a.length ? table(['成交日', '門牌', '遠近', '主建物面積', '總價', '每坪單價'], a.slice(0, nr.n).map(c => [c.date.replace(/-/g, '/'), `${esc(d.road + c.no)}${c.fl ? ` ${c.fl}樓` : ''}<br><span class="small soft">${esc(Market.TYPES[c.type] || '')}${c.built ? `，${c.built} 年完工` : ''}</span>`, rel(c), ping(c.m), wan(c.total), wan(c.u / P)])) : ''}${a.length > nr.n ? '<button data-a="nmore" style="margin-top:10px">再顯示 20 筆</button>' : ''}
-<p class="small soft">收錄 ${MK.since.replace(/-/g, '/')} 到 ${MK.to.replace(/-/g, '/')} 的房地成交，每條路段最多 100 筆，已排除親友、持分、瑕疵等特殊交易。單價是扣除車位後的總價除以主建物面積，會比一般含公設的單價高。遠近依門牌號推算，不是實際距離。</p>` : `<p class="soft">這條路近兩年沒有收錄到可比的房地成交。</p>${d.area.length ? `<p>${esc(d.town || d.city)}整區的每坪中位數：${d.area.map(x => `${x[0] === '透天' ? '透天厝' : '公寓與大樓'} ${wan(x[1] / P)}（${x[2].toLocaleString()} 筆）`).join('，')}。範圍較大，只能粗略參考。</p>` : ''}`) + `<div class="acts">${lvr}</div>`;
+  const { t, d, D, N, T, range, type } = nr, all = d.list.filter(N[range][1]), a = all.filter(T[type][1]), ok = a.filter(c => !c.odd), mid = (l, f) => Market.median(l.map(f));
+  const opt = (o, v, l) => Object.entries(o).map(([k, x]) => [k, x[0], l.filter(x[1]).length]).filter(x => x[2] || !x[0] || x[0] === v).map(x => `<option value="${x[0]}"${x[0] === v ? ' selected' : ''}>${x[1]}（${x[2]}）`).join('');
+  const rel = c => c.rel === 4 ? '同行政區' : ['同門牌', '同巷弄', '同巷', ''][c.rel] || (c.gap == null ? '同路段' : c.gap <= 2 ? '相鄰' : `差 ${c.gap} 號`), sm = x => x ? `<br><span class="small soft">${x}</span>` : '';
+  const main = ok.filter(c => c.um), mine = unit(t), base = mine ? `這件${t.got ? '的拍賣底價' : '底價'}每坪約 ${per(mine * P)}${d.land ? '' : '，也是只算主建物'}。` : '';
+  const sum = !ok.length ? '' : d.land && !type ? `<b>每坪中位數</b>：${Object.entries(LTYPE).slice(1).map(([, [x, f]]) => [x, ok.filter(f)]).filter(x => x[1].length).map(([x, l]) => `${x} <b>${per(mid(l, c => c.u))}</b>（${l.length} 筆）`).join('，')}。${base}`
+    : `<b>${ok.length} 筆一般成交，每坪中位數 ${per(mid(ok, c => c.u))}</b>${d.land ? `。${base}` : `（含公設）${main.length ? `，只算主建物是 ${per(mid(main, c => c.um))}` : ''}。${t.src === 'court' ? base : ''}`}`;
+  const flag = c => c.note ? `<br><span class="small${c.odd ? ' hot' : ' soft'}">${c.odd ? '特殊交易：' : ''}${esc(c.note)}</span>` : c.odd && c.many > 1 && !d.land ? '<br><span class="small hot">特殊交易：多戶一起成交</span>' : '';
+  const cells = d.land ? c => [ymd(c.date), `${esc(sec(c.at + c.no))}${c.no ? '地號' : ''}${c.rel < 2 ? `<br><b class="small">${c.rel ? '和本件同母號' : '和本件同地號'}</b>` : ''}${sm(esc(c.zone) + (c.many > 1 ? `，共 ${c.many} 筆土地` : ''))}${flag(c)}`, ping(c.m), wan(c.total), c.u ? per(c.u) : '—']
+    : c => [ymd(c.date), `${esc(sec(c.at + c.no))}${c.fl ? ` <span style="white-space:nowrap">${c.fl}樓</span>` : ''}${sm(esc(Market.KINDS[c.type]) + (c.built ? `，${c.built} 年完工` : ''))}${flag(c)}`, rel(c), ping(c.m) + sm(c.main ? `主建物 ${ping(c.main)}` : ''), wan(c.total) + sm(c.car > 0 ? `含車位 ${wan(c.car * 1e4)}` : c.car < 0 ? '含車位，未拆價' : ''), (c.u ? per(c.u) : '—') + sm(c.um ? `主建物 ${per(c.um)}` : '')];
+  const what = d.land ? '地段' : '路段', none = !D || !d.known ? `還沒有這個${what}的成交資料。新公告的${what}要等下次更新實價登錄（每月三次）才會有。` : !d.list.some(c => c.rel < 4) ? `這個${what}近兩年沒有成交。` : '';
+  $('near').innerHTML = `<h3 style="margin-block:18px 6px">附近實價登錄：${esc(d.town + sec(d.name))}</h3>${none ? `<p>${none}${d.list.length ? '下面是同行政區的最近成交，只能粗略參考。' : ''}</p>` : ''}${d.list.length ? `<div class="f" style="margin-block:6px 10px"><label>範圍<select data-n="range">${opt(N, range, d.list)}</select></label><label>${d.land ? '分區' : '種類'}<select data-n="type">${opt(T, type, all)}</select></label></div>
+<p>${sum || (a.length ? '這個條件只有特殊交易，不計算中位數。' : '這個條件沒有成交，請放寬範圍或' + (d.land ? '分區。' : '種類。'))}</p>
+${a.length ? table(d.land ? ['成交日', '地號', '面積', '總價', '每坪單價'] : ['成交日', '門牌', '遠近', '總面積', '總價', '每坪單價'], a.slice(0, nr.n).map(cells)) : ''}${a.length > nr.n ? `<button data-a="nmore" style="margin-top:10px">再顯示 20 筆（共 ${a.length} 筆）</button>` : ''}
+<p class="small soft">內政部實價登錄，${ymd(D.since)} 到 ${ymd(D.to)}。「特殊交易」是備註親友、持分、債務、瑕疵、增建等情形，或車位沒有拆價，不計入中位數。${d.land ? '同母號是同一塊地分割出來的地號，地號相近不一定相鄰。' : '遠近依門牌號推算，不是實際距離。每坪單價已扣除車位；法拍底價只算主建物，要和「主建物」那個數字比。'}</p>` : ''}`;
 }
 const when = t => { const l = left(t.date); return { wait: l ? `剩 ${l} 天` : '今天開標', buy: `應買${t.date > today ? '到' : '約到'} ${md(until(t))}`, stop: '停拍或撤回', sold: t.how || '拍定', fail: t.guess ? '推定流標' : '未標脫', other: t.buy ? '應買期限可能已過' : t.guess ? '等待公布結果' : '結果未註明' }[t.state]; };
 const facts = t => { const k = t.k || {}; return [t.kind === '土地' ? '土地' : k.cls ? `${k.cls}${k.first ? '一樓' : ''}${k.sure ? '' : '（推定）'}` : '', k.age != null ? `屋齡約 ${k.age} 年` : '', k.park ? '含車位' : '']; };
@@ -156,7 +171,7 @@ function calc() {
   $('o-cash').textContent = yuan(bid - L + t + etc);
   $('o').innerHTML = [['預計投標價', bid], ['投標前先備保證金', D], ['得標後補繳尾款', Math.max(0, bid - D)], ['其中貸款', L], ['契稅估算', t], ['每月本息', pay]].map(x => `<dt>${x[0]}</dt><dd>${yuan(x[1])}</dd>`).join('');
 }
-function detail(id) {
+function detail(id, go) {
   const t = uni.find(x => x.id === id) || (track[id] && { state: 'other', k: {}, ...track[id].item }); if (!t) return; open = t;
   const court = t.src === 'court', where = [t.door, ...(t.parts || []).map(p => p.addr)].map(a => Market.mapAddr(a, t.city, t.town)).find(Boolean) || '', k = t.k || {};
   const kv = [[t.price0 ? '公告現值' : '底價', `<b>${yuan(t.price)}</b>${unit(t) ? `，每坪約 ${wan(unit(t))}` : ''}`], ...(t.got ? [['成交價', `<b>${yuan(t.got)}</b>`]] : []), ['拍賣情況', esc(when(t))], ...(t.got || t.price0 ? [] : [['保證金', t.deposit ? yuan(t.deposit) : '依法院公告']]), [t.buy ? (t.date > today ? '應買截止日' : '應買公告日') : '開標日', `${t.date.replace(/-/g, '/')} ${wk(t.date)}${t.round && !t.buy ? '，' + esc(t.round) : ''}`], [court ? '法院' : '機關', esc(t.org)], [t.src === 'fnp' ? '標號' : '案號', esc(t.no) + (t.sec ? `（${esc(t.sec)}）` : '') + (t.mark ? `，標別 ${esc(t.mark)}` : '')]];
@@ -173,10 +188,10 @@ ${market(t.mv)}
 <div id="near" hidden></div>
 ${court ? '<p class="small soft" style="margin-top:8px">房屋面積只算主建物，不含公共設施。' + courtHelp(t) + '</p>' : t.memo ? `<h3 style="margin-block:16px 6px">公告備註</h3><div class="memo">${esc(t.memo)}</div>` : ''}
 <div class="acts">${court ? courtActs(t) : t.src === 'moj' ? `<a class="btn go" href="${url(t.url)}">行政執行署公告</a><button data-a="no">複製案號</button>` : ['招標公告', '投標須知', '投標單'].map((x, i) => t.docs[i] ? `<a class="btn${i ? '' : ' go'}" href="${url(t.docs[i])}">${x}</a>` : '').join('') + (t.img ? `<a class="btn" href="${url(t.img)}">位置圖或照片</a>` : '')}
-${hasNear(t) ? '<button data-a="near">附近實價登錄</button>' : ''}${where ? ext(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(where)}`, 'Google 地圖', 'btn') : ''}<a class="btn" href="https://maps.nlsc.gov.tw/">國土測繪圖查地號</a><button data-a="calc">帶入試算</button></div>
+${where ? ext(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(where)}`, 'Google 地圖', 'btn') : ''}<a class="btn" href="https://maps.nlsc.gov.tw/">國土測繪圖查地號</a><button data-a="calc">帶入試算</button></div>
 ${where ? `<p class="small soft">地圖查詢：${esc(where)}。要看街景，在電腦上把地圖右下角的小黃人拖到標記旁的路上。</p>` : ''}
 <label>我的筆記（輸入後自動加入追蹤）<textarea id="note" rows="3">${esc(track[id]?.note || '')}</textarea></label><div class="acts"><button class="star" data-s="${esc(id)}" aria-pressed="${!!track[id]}">${track[id] ? '追蹤中' : '追蹤'}</button><button data-a="x">關閉</button><span id="dmsg" role="status"></span></div></div>`;
-  if (!$('dlg').open) $('dlg').showModal();
+  if (!$('dlg').open) $('dlg').showModal(); nearOpen(t, go);
 }
 const keyOf = t => t.src === 'court' ? `c|${t.org}|${t.no}|${t.mark || ''}` : `f|${t.city}|${t.town}|${firstOf(t)[0].addr}`;
 const histText = x => (x.hist || []).map(h => `${h.d.replace(/-/g, '/')} ${wan(h.p)}`).join(' → ');
@@ -219,17 +234,16 @@ $('next').onclick = () => { n += 30; list(); }; $('snext').onclick = () => { sn 
 ['ssrc', 'scity', 'skind', 'sq'].forEach(i => $(i).addEventListener('input', () => { sn = 30; results(); })); ['ucity', 'uq'].forEach(i => $(i).addEventListener('input', () => { un = 30; unsoldView(); }));
 C.forEach(i => $(i).addEventListener('input', () => { calc(); save(); }));
 $('strip').onclick = e => { const b = e.target.closest('[data-d]'); if (b) { day = day === b.dataset.d ? '' : b.dataset.d; n = 30; strip(); list(); } };
-document.addEventListener('click', e => { const o = e.target.closest('[data-o]'), s = e.target.closest('[data-s]'); const x = e.target.closest('[data-near]'); if (x) { detail(x.dataset.near); nearOpen(open); } if (o) detail(o.dataset.o); if (s) star(s.dataset.s); if (e.target.id === 'allday') { day = ''; strip(); list(); } });
+document.addEventListener('click', e => { const o = e.target.closest('[data-o]'), s = e.target.closest('[data-s]'); const x = e.target.closest('[data-near]'); if (x) detail(x.dataset.near, true); if (o) detail(o.dataset.o); if (s) star(s.dataset.s); if (e.target.id === 'allday') { day = ''; strip(); list(); } });
 $('dlg').addEventListener('click', async e => {
   if (e.target === $('dlg')) return $('dlg').close(); const a = e.target.dataset.a;
   if (a === 'x') $('dlg').close();
   if (a === 'near') nearOpen(open);
   if (a === 'nmore') { nr.n += 20; nearDraw(); }
-  if (a === 'lvr') { const road = nr.d.road.replace(/(\d)段/, (_, n) => '零一二三四五六七八九'[n] + '段'); navigator.clipboard?.writeText(road).then(() => { $('dmsg').textContent = `已複製「${road}」，選好縣市與行政區後貼到「門牌/社區名稱」`; }, () => {}); }
   if (a === 'no') try { await navigator.clipboard.writeText(open.no); $('dmsg').textContent = '已複製案號'; } catch { $('dmsg').textContent = '無法複製，請手動選取案號'; }
   if (a === 'calc') { $('c-base').value = open.price; $('c-dep').value = open.deposit || ''; $('cfor').textContent = `已帶入：${name(open)}`; $('dlg').close(); location.hash = 'calc'; calc(); save(); }
 });
-$('dlg').addEventListener('change', e => { const k = e.target.dataset.n; if (k) { nr[k] = e.target.value; nr.n = 20; nearDraw(); $('near').querySelector(`[data-n=${k}]`).focus(); } });
+$('dlg').addEventListener('change', e => { const k = e.target.dataset.n; if (k) { nr[k] = e.target.value; nr.n = 10; if (k === 'range' && !nr.d.list.some(c => nr.N[nr.range][1](c) && nr.T[nr.type][1](c))) nr.type = ''; nearDraw(); $('near').querySelector(`[data-n=${k}]`).focus(); } });
 $('dlg').addEventListener('input', e => { if (e.target.id === 'note') { track[open.id] = { ...track[open.id], item: open, note: e.target.value, key: track[open.id]?.key || keyOf(open), since: track[open.id]?.since || today, firstPrice: track[open.id]?.firstPrice ?? open.price, hist: track[open.id]?.hist || [{ d: today, p: open.price }] }; put('ap.track', track); list(); } });
 $('texport').onclick = () => { const s = JSON.stringify({ app: 'taiwan-auction-notices', version: 1, exportedAt: new Date().toISOString(), track }, null, 2), u = URL.createObjectURL(new Blob([s], { type: 'application/json' })), a = document.createElement('a'); a.href = u; a.download = `拍屋追蹤清單-${today}.json`; a.click(); URL.revokeObjectURL(u); $('cmsg').textContent = `已匯出 ${Object.keys(track).length} 筆`; };
 $('timport').onclick = () => $('tfile').click();
@@ -259,7 +273,7 @@ $('iclear').onclick = () => { put('ap.court', { sales: [], sold: [] }); $('imsg'
     $('cover').textContent = `內建的法院公告收錄到 ${md(m.courtTo)} 開標，之後的請自行匯入。`;
     $('sdesc').textContent = `法院拍定結果（${md(cs.at(-1).date)} 到 ${md(cs[0].date)}）與行政執行署拍定紀錄（${ms.at(-1).date.slice(0, 7).replace('-', '/')} 到 ${ms[0].date.slice(0, 7).replace('-', '/')}）。`;
     const od = '<a href="https://data.gov.tw/license">政府資料開放授權條款第1版</a>';
-    $('srcs').innerHTML = [['國有不動產標售', '財政部國有財產署，<a href="https://data.gov.tw/dataset/9655">國有非公用財產標售不動產資訊</a>', od, `${f.length} 標，${md(m.fnp)} 取得`], ['國有土地未標脫', '財政部國有財產署，<a href="https://data.gov.tw/dataset/9659">國有非公用土地未標脫資訊</a>', od, `${u.length} 標，最近一年`], ['法院法拍屋與拍定結果', '司法院，<a href="https://aomp109.judicial.gov.tw/judbp/wkw/WHD1A02.htm">法拍屋查詢系統</a>', '<a href="https://www.judicial.gov.tw/tw/cp-1327-84674-d8e05-1.html">司法院網站資料開放宣告</a>', `${c.length} 件公告（含應買與停拍）、${cs.length} 件拍定，${md(m.court)} 查詢`], ['行政執行署拍定紀錄', '法務部行政執行署，<a href="https://data.gov.tw/dataset/' + (+m.mojId || 177921) + '">已拍定不動產資料</a>', od, `${ms.length} 件，按季公布`], ['實價登錄行情', '內政部，<a href="https://plvr.land.moi.gov.tw/DownloadOpenData">不動產成交案件實際資訊開放資料</a>', od, `${mk.n.toLocaleString()} 筆住宅成交，${mk.since.replace(/-/g, '/')} 到 ${mk.to.replace(/-/g, '/')}；已排除親友、債務、增建等特殊交易。屋齡、種類與凶宅註記取自 101 年起同門牌的登錄`]].map(r => `<tr>${r.map((x, i) => `<td data-l="${['內容', '來源', '授權', '收錄範圍'][i]}">${x}</td>`).join('')}</tr>`).join('');
+    $('srcs').innerHTML = [['國有不動產標售', '財政部國有財產署，<a href="https://data.gov.tw/dataset/9655">國有非公用財產標售不動產資訊</a>', od, `${f.length} 標，${md(m.fnp)} 取得`], ['國有土地未標脫', '財政部國有財產署，<a href="https://data.gov.tw/dataset/9659">國有非公用土地未標脫資訊</a>', od, `${u.length} 標，最近一年`], ['法院法拍屋與拍定結果', '司法院，<a href="https://aomp109.judicial.gov.tw/judbp/wkw/WHD1A02.htm">法拍屋查詢系統</a>', '<a href="https://www.judicial.gov.tw/tw/cp-1327-84674-d8e05-1.html">司法院網站資料開放宣告</a>', `${c.length} 件公告（含應買與停拍）、${cs.length} 件拍定，${md(m.court)} 查詢`], ['行政執行署拍定紀錄', '法務部行政執行署，<a href="https://data.gov.tw/dataset/' + (+m.mojId || 177921) + '">已拍定不動產資料</a>', od, `${ms.length} 件，按季公布`], ['實價登錄行情', '內政部，<a href="https://plvr.land.moi.gov.tw/DownloadOpenData">不動產成交案件實際資訊開放資料</a>', od, `${mk.n.toLocaleString()} 筆住宅成交，${mk.since.replace(/-/g, '/')} 到 ${mk.to.replace(/-/g, '/')}；已排除親友、債務、增建等特殊交易。附近實價登錄另外收錄土地、店面與特殊交易。屋齡、種類與凶宅註記取自 101 年起同門牌的登錄`]].map(r => `<tr>${r.map((x, i) => `<td data-l="${['內容', '來源', '授權', '收錄範圍'][i]}">${x}</td>`).join('')}</tr>`).join('');
     refresh(); trackHist(); list();
   } catch { $('count').textContent = '資料載入失敗，請重新整理。若是在自己電腦開啟，請依 README 啟動本機網站。'; }
   route();
