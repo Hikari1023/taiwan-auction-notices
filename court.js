@@ -19,6 +19,19 @@
   // 檔名帶上傳時間：/cyd/11511/30132239950.008.pdf → 115 年 11 月 30 日
   const posted = f => { const m = String(f).match(/\/(\d{3})(\d{2})\/(\d{2})\d{6}/); return m ? iso(m[1] + '/' + m[2] + '/' + m[3]) : ''; };
 
+  // 公告 PDF 檔名；停拍等沒有檔案的列會是空字串或 undefined
+  const pdfName = f => /^\/\w+\/\d+\/[\w.-]+\.pdf$/i.test(f || '') ? f : '';
+
+  // 直達司法院該案的網址：用查詢頁給電子看板 QR code 的網址參數（ek 有值就直接查詢），不必再輸入條件
+  const BASE = 'https://aomp109.judicial.gov.tw/judbp/wkw/', HOME = BASE + 'WHD1A02.htm';
+  const CODE = { 臺北: 'TPD', 新北: 'PCD', 士林: 'SLD', 桃園: 'TYD', 新竹: 'SCD', 苗栗: 'MLD', 臺中: 'TCD', 南投: 'NTD', 彰化: 'CHD', 雲林: 'ULD', 嘉義: 'CYD', 臺南: 'TND', 橋頭: 'CTD', 高雄: 'KSD', 屏東: 'PTD', 臺東: 'TTD', 花蓮: 'HLD', 宜蘭: 'ILD', 基隆: 'KLD', 澎湖: 'PHD', 金門: 'KMD', 連江: 'LCD' };
+  // saletype：1 一般程序、4 應買公告、5 拍定價格。案號或法院認不出來時回傳空字串
+  function link(t) {
+    const m = String(t.no || '').match(/^(\d+)(.+?)字第0*(\d+)號/), c = CODE[(String(t.org || '').replace(/台/g, '臺').match(/^(?:臺灣|福建)(.+)地方法院$/) || [])[1]];
+    return m && c ? `${BASE}WHD1A02/V2.htm?` + new URLSearchParams({ ek: 'Y', court: c, crmyy: m[1], crmid: m[2], crmno: m[3], proptype: 'C51C52', saletype: t.got || t.how ? '5' : t.buy ? '4' : '1' }) : '';
+  }
+  const pdf = t => pdfName(t.file) && `${BASE}WHD1A02/DO_VIEWPDF.htm?filenm=${t.file}`;
+
   // r: [法院, 案號\n股別, 日期\n拍次, 縣市 鄉鎮, 地址\n面積, 總底價, 點交, 空屋, 標別, 備註, 通訊投標, 檔名]
   // mode：wait 一般拍賣；buy 應買公告（公告日起三個月內可應買）
   function sales(rows, mode = 'wait') {
@@ -29,7 +42,7 @@
       if (!date || !price) continue;
       const id = [mode === 'buy' ? 'b' : 'c', clean(r[0]).replace(/\s/g, ''), no, mark, date].join('-');
       if (!out.has(id)) out.set(id, { id, src: 'court', org: clean(r[0]).replace(/\s/g, ''), no: no.replace(/第0+/, '第'), sec: clean(sec).replace(/[()（）]/g, ''),
-        date, post: posted(r[11]), round: clean(round), mark, city, town, price, give: clean(r[6]), empty: !!clean(r[7]), mail: clean(r[10]) === '是', ...(mode === 'buy' && { buy: true }), kind: '房地', parts: [], lands: [] });
+        date, post: posted(r[11]), round: clean(round), mark, city, town, price, give: clean(r[6]), empty: !!clean(r[7]), mail: clean(r[10]) === '是', ...(pdfName(r[11]) && { file: r[11] }), ...(mode === 'buy' && { buy: true }), kind: '房地', parts: [], lands: [] });
       const t = out.get(id), L = isLand(r[4]), p = L ? land(part(r[4])) : part(r[4]), to = L ? t.lands : t.parts;
       if (/停拍|撤回|延緩|暫緩/.test(r[9])) t.stop = true;
       if (!to.some(x => x.addr === p.addr && x.m2 === p.m2 && x.right === p.right)) to.push(p);
@@ -83,5 +96,5 @@
     }
     return { sales: sales(a), sold: sold(b) };
   }
-  root.Court = { sales, sold, fromHTML, fromSheet };
+  root.Court = { sales, sold, fromHTML, fromSheet, link, pdf, HOME };
 })(typeof window === 'undefined' ? globalThis : window);

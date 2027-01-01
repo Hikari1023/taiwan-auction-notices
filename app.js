@@ -66,6 +66,19 @@ function tips(v, a) {
 const key = t => t.state === 'buy' ? until(t) : t.date, rank = t => ({ wait: 0, buy: 1 })[t.state] ?? 2;
 const sorts = { date: (a, b) => rank(a) - rank(b) || (rank(a) > 1 ? b.date.localeCompare(a.date) : key(a).localeCompare(key(b))) || a.price - b.price, price: (a, b) => a.price - b.price, '-price': (a, b) => b.price - a.price, off: (a, b) => (a.mv?.firm ? a.mv.off : 1e9) - (b.mv?.firm ? b.mv.off : 1e9), unit: (a, b) => (unit(a) ?? 1e15) - (unit(b) ?? 1e15), '-m2': (a, b) => b.hp - a.hp, '-lm2': (a, b) => (b.lp || 0) - (a.lp || 0), age: (a, b) => (a.k.age ?? 1e9) - (b.k.age ?? 1e9), post: (a, b) => (b.post || '').localeCompare(a.post || '') };
 
+// 司法院連結：開新分頁直達該案；有公告檔名時可直接開 PDF
+const ext = (href, label, cls = '') => `<a${cls && ` class="${cls}"`} href="${esc(href)}" target="_blank" rel="noopener">${label}</a>`;
+const courtLink = t => { const u = t.src === 'court' && Court.link(t); return u ? '　' + ext(u, '看公告') : ''; };
+function courtActs(t) {
+  const u = Court.link(t), p = Court.pdf(t);
+  return (p ? ext(p, '看公告全文（PDF）', 'btn go') : '') + (u ? ext(u, '到司法院看這一案', p ? 'btn' : 'btn go') : ext(Court.HOME, '到司法院查公告', p ? 'btn' : 'btn go')) + '<button data-a="no">複製案號</button>';
+}
+function courtHelp(t) {
+  if (!Court.link(t)) return '使用情形請用案號到司法院系統看公告全文。';
+  const gone = !t.got && ['fail', 'other', 'stop'].includes(t.state);
+  return `按「到司法院看這一案」會直接列出這個案號${t.got ? '的拍定結果' : `，再點${t.mark ? `標別 ${esc(t.mark)} 的` : ''}地址就是公告全文`}。${gone ? '開標日已過或停拍的案件，司法院可能已經下架。' : ''}顯示「查無資料」時，可改到${ext(Court.HOME, '司法院查詢首頁')}自行查詢。`;
+}
+
 const LV = ['', '同棟', '同路段', '同行政區'], gap = v => Math.abs(v.off) < 3 ? '與行情相近' : `${v.off < 0 ? '低於' : '高於'}行情 ${Math.abs(v.off).toFixed(0)}%`;
 const chip = v => !v?.est ? '' : v.firm ? `<b class="${v.off <= -3 ? 'low' : v.off >= 3 ? 'hot' : ''}">${gap(v)}（${LV[v.lv]} ${v.n} 筆）</b>` : `<span class="soft">行情粗估 ${wan(v.est)}</span>`;
 function market(v) {
@@ -84,7 +97,7 @@ function card(t) {
   if (t.hp) tags.push(`${t.src === 'fnp' ? '主要建號' : '房屋'} ${ping(t.m2)}`); if (t.lp) tags.push(`土地 ${ping(t.lp / P)}`);
   const up = t.got ? (t.got / t.price - 1) * 100 : 0;
   return `<article class="it"><div class="when"><b class="num">${t.date.slice(0, 4) < today.slice(0, 4) ? t.date.slice(0, 7).replace('-', '/') : md(t.date)}</b><span>${wk(t.date)}</span> <span class="${t.state === 'wait' && l < 4 || t.state === 'stop' ? 'hot' : 'soft'}">${when(t)}</span></div>
-<div><button class="plate" data-o="${esc(t.id)}">${esc(name(t))}</button><div class="tags">${tags.filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}${(t.failed || []).length ? `<span class="hot">一年內 ${t.failed.length} 次未標脫</span>` : ''}${t.k?.bad?.length ? '<b class="hot">疑似凶宅註記</b>' : t.k?.near?.length ? '<span class="hot">同棟他戶有凶宅註記</span>' : ''}${chip(t.mv)}</div><p class="small soft">${esc(t.org)}　${esc(t.no)}${t.mark ? '　標別 ' + esc(t.mark) : ''}${t.post ? '　公告 ' + md(t.post) : ''}</p>${view === 'track' && track[t.id]?.note ? `<p>筆記：${esc(track[t.id].note)}</p>` : ''}${view === 'track' && track[t.id]?.hist?.length > 1 ? `<p class="small">底價歷程：${esc(histText(track[t.id]))}${track[t.id].firstPrice > t.price ? `（已降 ${((1 - t.price / track[t.id].firstPrice) * 100).toFixed(1)}%）` : ''}</p>` : ''}</div>
+<div><button class="plate" data-o="${esc(t.id)}">${esc(name(t))}</button><div class="tags">${tags.filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}${(t.failed || []).length ? `<span class="hot">一年內 ${t.failed.length} 次未標脫</span>` : ''}${t.k?.bad?.length ? '<b class="hot">疑似凶宅註記</b>' : t.k?.near?.length ? '<span class="hot">同棟他戶有凶宅註記</span>' : ''}${chip(t.mv)}</div><p class="small soft">${esc(t.org)}　${esc(t.no)}${t.mark ? '　標別 ' + esc(t.mark) : ''}${t.post ? '　公告 ' + md(t.post) : ''}${courtLink(t)}</p>${view === 'track' && track[t.id]?.note ? `<p>筆記：${esc(track[t.id].note)}</p>` : ''}${view === 'track' && track[t.id]?.hist?.length > 1 ? `<p class="small">底價歷程：${esc(histText(track[t.id]))}${track[t.id].firstPrice > t.price ? `（已降 ${((1 - t.price / track[t.id].firstPrice) * 100).toFixed(1)}%）` : ''}</p>` : ''}</div>
 <div class="cost"><b class="num">${wan(t.got || t.price)}</b><span class="small soft num">${t.got ? `底價 ${wan(t.price)}，${up < 0 ? '' : '+'}${up.toFixed(1)}%` : t.price0 ? '公告現值' : u ? `每坪約 ${wan(u)}` : '含持分，不計每坪'}</span><button class="star" data-s="${esc(t.id)}" aria-pressed="${!!track[t.id]}">${track[t.id] ? '追蹤中' : '追蹤'}</button></div></article>`;
 }
 function list() {
@@ -111,7 +124,7 @@ function results() {
   $('med').textContent = b.length ? pc(median(b.map(up))) : '沒有資料'; $('medt').textContent = `${c || '全部縣市'} ${b.length.toLocaleString()} 件，成交價比底價的中位數`;
   const g = {}; a.forEach(t => (g[t.city] ??= []).push(up(t))); const r = Object.entries(g).filter(x => x[1].length >= 10).map(([x, v]) => [x, median(v), v.length]).sort((x, y) => y[1] - x[1]).slice(0, 8), top = Math.max(1, ...r.map(x => x[1]));
   $('cb').innerHTML = r.map(x => `<div class="rb num"><span>${esc(x[0])}</span><i style="width:${Math.max(1, x[1] / top * 100)}%"></i><span>${pc(x[1])}，${x[2]} 件</span></div>`).join('') + '<p class="small soft">件數滿 10 件才列出，最多 8 個縣市。</p>';
-  $('stab').innerHTML = table(['日期', '地址', '面積', '底價', '成交價', '來源'], b.slice(0, sn).map(t => [t.date.replace(/-/g, '/'), `${esc(t.addr.startsWith(t.city) ? t.addr : t.city + t.town + t.addr)}${t.n > 1 ? ` 等${t.n}筆` : ''}<br><span class="small soft">${esc(t.kind)}　${esc(t.how)}</span>`, ping(t.m2), wan(t.base), `<b>${wan(t.price)}</b><br><span class="small">${pc(up(t))}</span>`, `${esc(t.org)}<br><span class="small">${t.url ? `<a href="${url(t.url)}">${esc(t.no)}</a>` : esc(t.no)}</span>`]));
+  $('stab').innerHTML = table(['日期', '地址', '面積', '底價', '成交價', '來源'], b.slice(0, sn).map(t => [t.date.replace(/-/g, '/'), `${esc(t.addr.startsWith(t.city) ? t.addr : t.city + t.town + t.addr)}${t.n > 1 ? ` 等${t.n}筆` : ''}<br><span class="small soft">${esc(t.kind)}　${esc(t.how)}</span>`, ping(t.m2), wan(t.base), `<b>${wan(t.price)}</b><br><span class="small">${pc(up(t))}</span>`, `${esc(t.org)}<br><span class="small">${t.url ? `<a href="${url(t.url)}">${esc(t.no)}</a>` : esc(t.no) + courtLink(t)}</span>`]));
   $('snext').hidden = b.length <= sn;
 }
 function unsoldView() {
@@ -139,8 +152,8 @@ function detail(id) {
 ${!t.lots ? [['建物', t.parts], ['土地', t.lands]].filter(x => x[1]?.length).map(x => table([x[0], '登記面積', '權利範圍'], x[1].map(p => [esc(p.addr), ping(p.m2), esc(p.right || (t.got ? '面積已計入持分' : '未註明'))]))).join('') : table(['標示', '標示面積', '使用分區'], t.lots.map(l => [esc(l[0]), ping(l[1]), esc(l[2])]))}
 ${(() => { const rel = uni.filter(x => x.org === t.org && x.no === t.no && x.id !== t.id).sort((p, q) => p.date.localeCompare(q.date)); return rel.length ? `<h3 style="margin-block:18px 6px">歷次拍賣紀錄（同案號）</h3>` + table(['日期', '拍次／結果', '底價', '成交價'], [...rel, t].sort((p, q) => p.date.localeCompare(q.date)).map(x => [x.date.replace(/-/g, '/'), esc(x.got ? (x.how || '拍定') : x.round || when(x)) + (x.id === t.id ? '（本件）' : ''), wan(x.price), x.got ? wan(x.got) : '—'])) + '<p class="small soft">依本站收錄的公告與拍定紀錄整理，早期拍次可能未收錄。</p>' : ''; })()}
 ${market(t.mv)}
-${court ? '<p class="small soft" style="margin-top:8px">房屋面積只算主建物，不含公共設施。使用情形請用案號到司法院系統看公告全文。</p>' : t.memo ? `<h3 style="margin-block:16px 6px">公告備註</h3><div class="memo">${esc(t.memo)}</div>` : ''}
-<div class="acts">${court ? '<a class="btn go" href="https://aomp109.judicial.gov.tw/judbp/wkw/WHD1A02.htm">到司法院查公告</a><button data-a="no">複製案號</button>' : t.src === 'moj' ? `<a class="btn go" href="${url(t.url)}">行政執行署公告</a><button data-a="no">複製案號</button>` : ['招標公告', '投標須知', '投標單'].map((x, i) => t.docs[i] ? `<a class="btn${i ? '' : ' go'}" href="${url(t.docs[i])}">${x}</a>` : '').join('') + (t.img ? `<a class="btn" href="${url(t.img)}">位置圖或照片</a>` : '')}
+${court ? '<p class="small soft" style="margin-top:8px">房屋面積只算主建物，不含公共設施。' + courtHelp(t) + '</p>' : t.memo ? `<h3 style="margin-block:16px 6px">公告備註</h3><div class="memo">${esc(t.memo)}</div>` : ''}
+<div class="acts">${court ? courtActs(t) : t.src === 'moj' ? `<a class="btn go" href="${url(t.url)}">行政執行署公告</a><button data-a="no">複製案號</button>` : ['招標公告', '投標須知', '投標單'].map((x, i) => t.docs[i] ? `<a class="btn${i ? '' : ' go'}" href="${url(t.docs[i])}">${x}</a>` : '').join('') + (t.img ? `<a class="btn" href="${url(t.img)}">位置圖或照片</a>` : '')}
 ${where ? `<a class="btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(where)}">Google 地圖</a><a class="btn" href="https://www.google.com/maps/@?api=1&map_action=pano&query=${encodeURIComponent(where)}">Google 街景</a>` : ''}<a class="btn" href="https://maps.nlsc.gov.tw/">國土測繪圖查地號</a><button data-a="calc">帶入試算</button></div>
 <label>我的筆記（輸入後自動加入追蹤）<textarea id="note" rows="3">${esc(track[id]?.note || '')}</textarea></label><div class="acts"><button class="star" data-s="${esc(id)}" aria-pressed="${!!track[id]}">${track[id] ? '追蹤中' : '追蹤'}</button><button data-a="x">關閉</button><span id="dmsg" role="status"></span></div></div>`;
   if (!$('dlg').open) $('dlg').showModal();
