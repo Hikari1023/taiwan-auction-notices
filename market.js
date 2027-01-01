@@ -162,15 +162,5 @@
     const area = ['大樓公寓', '透天'].map(k => [k, ...(M?.towns[t.city + d.town + '|' + k] || [])]).filter(x => x[2]);
     return { road: d.road, town: d.town, city: t.city, key: d.key, area, list: list.sort((a, b) => a.rel - b.rel || (a.gap ?? 1e9) - (b.gap ?? 1e9) || (a.date < b.date ? 1 : -1)) };
   }
-  // 內政部實價查詢的條件：房屋用路名，純土地用段名。改制前的舊縣市名換成現在的
-  const OLD = { 桃園縣: '桃園市', 臺南縣: '臺南市', 臺中縣: '臺中市', 高雄縣: '高雄市', 臺北縣: '新北市' };
-  function lvr(t) {
-    const land = t.kind === '土地', city = OLD[t.city] || t.city, town = OLD[t.city] ? t.town.replace(/.$/, '區') : t.town;
-    const flat = s => String(s).replace(/台/g, '臺').replace(/巿/g, '市').replace(/[\uff10-\uff19]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0));      // 字數不變，才能拿來對位置
-    const bare = s => { s = s.replace(/^.*元[)）]/, '').trim(); for (let p; (p = [t.city, '臺' + t.city, /[鄉鎮市區]$/.test(t.town) && t.town, '門牌'].find(x => x && flat(s).startsWith(flat(x))));) s = s.slice(p.length); return s; };      // 去掉開頭重複的縣市與行政區
-    const cut = s => String(s || '').split(/[：:/]/), q = land ? (bare(cut(t.lands?.[0]?.addr || t.lots?.[0]?.[0] || t.addr).find(x => x.includes('段')) || '').match(/^.*?段(?:[^\d０-９段]*小段)?/)?.[0] || '') : bare(cut(door(t)?.road).pop()).replace(/(\d)段/, (_, n) => '零一二三四五六七八九'[n] + '段');
-    const typo = !town && q.match(/^(..)巿(.+)/); if (typo) return { city, town: typo[1] + '市', q: typo[2], land };      // 公告把「市」打成「巿」，行政區因此留白
-    return city && q ? { city, town, q, land } : null;
-  }
-  root.Market = { CITY, TYPES, norm, addr, mapAddr, parse, unzip, collect, history, facts, door, pick, classify, units, keys, build, value, nearby, lvr, median };
+  root.Market = { CITY, TYPES, norm, addr, mapAddr, parse, unzip, collect, history, facts, door, pick, classify, units, keys, build, value, nearby, median };
 })(typeof window === 'undefined' ? globalThis : window);

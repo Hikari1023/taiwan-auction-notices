@@ -93,9 +93,6 @@ const NEAR = { near: ['附近（同巷或相差 100 號內）', c => c.rel < 3 |
 const NTYPE = { '': ['全部種類', () => true], apt: ['公寓', c => c.type === 0], tall: ['華廈、大樓、套房', c => c.type > 0 && c.type < 4], house: ['透天厝', c => c.type === 4] };
 const hasNear = t => t.kind !== '土地' && !!Market.door(t)?.road;
 let nr = null;
-// 內政部實價登錄：裝了小幫手（lvr-helper.user.js）會自動帶入條件並查詢，沒裝就複製關鍵字再開官網
-const lvrLink = (t, label, cls) => { const w = Market.lvr(t); return w ? ext('https://lvr.land.moi.gov.tw/jsp/index.jsp#auction=' + encodeURIComponent(JSON.stringify(w)), label, cls) : ''; };
-const LVRHELP = `<b>想要一按就直接看到結果？</b>用電腦安裝一次小幫手：1. 安裝 ${ext('https://www.tampermonkey.net/', 'Tampermonkey')} 擴充功能，Chrome 與 Edge 還要在它的「管理擴充功能」頁打開「允許使用者指令碼」。2. 按 ${ext('lvr-helper.user.js', '安裝小幫手')}，在出現的頁面按「安裝」。3. 重新整理本頁。`;
 function nearOpen(t) {
   const d = Market.nearby(t, MK); if (!d) return; nr = { d, n: 20, range: 'near', type: { 公寓: 'apt', 大樓: 'tall', 透天: 'house' }[t.k?.cls] || '' };
   const has = () => d.list.some(c => NEAR[nr.range][1](c) && NTYPE[nr.type][1](c)); if (!has()) nr.type = ''; if (!has()) nr.range = 'road';      // 沒有成交就放寬
@@ -103,11 +100,11 @@ function nearOpen(t) {
 }
 function nearDraw() {
   const { d, range, type } = nr, a = d.list.filter(c => NEAR[range][1](c) && NTYPE[type][1](c)), opt = (o, v) => Object.entries(o).map(([k, x]) => `<option value="${k}"${k === v ? ' selected' : ''}>${x[0]}`).join('');
-  const rel = c => ['同門牌', '同巷弄', '同巷', ''][c.rel] || (c.gap == null ? '同路段' : c.gap <= 2 ? '相鄰' : `相差約 ${c.gap} 號`);
+  const rel = c => ['同門牌', '同巷弄', '同巷', ''][c.rel] || (c.gap == null ? '同路段' : c.gap <= 2 ? '相鄰' : `相差約 ${c.gap} 號`), lvr = `<a class="btn" data-a="lvr" href="https://lvr.land.moi.gov.tw/" target="_blank" rel="noopener">到內政部查更多（自動複製路名）</a>`;
   $('near').innerHTML = `<h3 style="margin-block:18px 6px">附近實價登錄：${esc(d.town + d.road)}</h3>` + (d.list.length ? `<div class="f" style="margin-block:6px 10px"><label>範圍<select data-n="range">${opt(NEAR, range)}</select></label><label>種類<select data-n="type">${opt(NTYPE, type)}</select></label></div>
 <p>${a.length ? `<b>${a.length} 筆成交，每坪中位數 ${wan(Market.median(a.map(c => c.u)) / P)}</b>` : '這個條件沒有成交，請放寬範圍或種類。'}</p>
 ${a.length ? table(['成交日', '門牌', '遠近', '主建物面積', '總價', '每坪單價'], a.slice(0, nr.n).map(c => [c.date.replace(/-/g, '/'), `${esc(d.road + c.no)}${c.fl ? ` ${c.fl}樓` : ''}<br><span class="small soft">${esc(Market.TYPES[c.type] || '')}${c.built ? `，${c.built} 年完工` : ''}</span>`, rel(c), ping(c.m), wan(c.total), wan(c.u / P)])) : ''}${a.length > nr.n ? '<button data-a="nmore" style="margin-top:10px">再顯示 20 筆</button>' : ''}
-<p class="small soft">收錄 ${MK.since.replace(/-/g, '/')} 到 ${MK.to.replace(/-/g, '/')} 的房地成交，每條路段最多 100 筆，已排除親友、持分、瑕疵等特殊交易。單價是扣除車位後的總價除以主建物面積，會比一般含公設的單價高。遠近依門牌號推算，不是實際距離。</p>` : `<p class="soft">這條路近兩年沒有收錄到可比的房地成交。</p>${d.area.length ? `<p>${esc(d.town || d.city)}整區的每坪中位數：${d.area.map(x => `${x[0] === '透天' ? '透天厝' : '公寓與大樓'} ${wan(x[1] / P)}（${x[2].toLocaleString()} 筆）`).join('，')}。範圍較大，只能粗略參考。</p>` : ''}`);
+<p class="small soft">收錄 ${MK.since.replace(/-/g, '/')} 到 ${MK.to.replace(/-/g, '/')} 的房地成交，每條路段最多 100 筆，已排除親友、持分、瑕疵等特殊交易。單價是扣除車位後的總價除以主建物面積，會比一般含公設的單價高。遠近依門牌號推算，不是實際距離。</p>` : `<p class="soft">這條路近兩年沒有收錄到可比的房地成交。</p>${d.area.length ? `<p>${esc(d.town || d.city)}整區的每坪中位數：${d.area.map(x => `${x[0] === '透天' ? '透天厝' : '公寓與大樓'} ${wan(x[1] / P)}（${x[2].toLocaleString()} 筆）`).join('，')}。範圍較大，只能粗略參考。</p>` : ''}`) + `<div class="acts">${lvr}</div>`;
 }
 const when = t => { const l = left(t.date); return { wait: l ? `剩 ${l} 天` : '今天開標', buy: `應買${t.date > today ? '到' : '約到'} ${md(until(t))}`, stop: '停拍或撤回', sold: t.how || '拍定', fail: t.guess ? '推定流標' : '未標脫', other: t.buy ? '應買期限可能已過' : t.guess ? '等待公布結果' : '結果未註明' }[t.state]; };
 const facts = t => { const k = t.k || {}; return [t.kind === '土地' ? '土地' : k.cls ? `${k.cls}${k.first ? '一樓' : ''}${k.sure ? '' : '（推定）'}` : '', k.age != null ? `屋齡約 ${k.age} 年` : '', k.park ? '含車位' : '']; };
@@ -118,7 +115,7 @@ function card(t) {
   if (t.hp) tags.push(`${t.src === 'fnp' ? '主要建號' : '房屋'} ${ping(t.m2)}`); if (t.lp) tags.push(`土地 ${ping(t.lp / P)}`);
   const up = t.got ? (t.got / t.price - 1) * 100 : 0;
   return `<article class="it"><div class="when"><b class="num">${t.date.slice(0, 4) < today.slice(0, 4) ? t.date.slice(0, 7).replace('-', '/') : md(t.date)}</b><span>${wk(t.date)}</span> <span class="${t.state === 'wait' && l < 4 || t.state === 'stop' ? 'hot' : 'soft'}">${when(t)}</span></div>
-<div><button class="plate" data-o="${esc(t.id)}">${esc(name(t))}</button><div class="tags">${tags.filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}${(t.failed || []).length ? `<span class="hot">一年內 ${t.failed.length} 次未標脫</span>` : ''}${t.k?.bad?.length ? '<b class="hot">疑似凶宅註記</b>' : t.k?.near?.length ? '<span class="hot">同棟他戶有凶宅註記</span>' : ''}${chip(t.mv)}</div><p class="small soft">${esc(t.org)}　${esc(t.no)}${t.mark ? '　標別 ' + esc(t.mark) : ''}${t.post ? '　公告 ' + md(t.post) : ''}${courtLink(t)}${hasNear(t) ? `　<button class="lk" data-near="${esc(t.id)}">附近實價</button>` : ''}<span class="lv">　${lvrLink(t, '內政部實價')}</span></p>${view === 'track' && track[t.id]?.note ? `<p>筆記：${esc(track[t.id].note)}</p>` : ''}${view === 'track' && track[t.id]?.hist?.length > 1 ? `<p class="small">底價歷程：${esc(histText(track[t.id]))}${track[t.id].firstPrice > t.price ? `（已降 ${((1 - t.price / track[t.id].firstPrice) * 100).toFixed(1)}%）` : ''}</p>` : ''}</div>
+<div><button class="plate" data-o="${esc(t.id)}">${esc(name(t))}</button><div class="tags">${tags.filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}${(t.failed || []).length ? `<span class="hot">一年內 ${t.failed.length} 次未標脫</span>` : ''}${t.k?.bad?.length ? '<b class="hot">疑似凶宅註記</b>' : t.k?.near?.length ? '<span class="hot">同棟他戶有凶宅註記</span>' : ''}${chip(t.mv)}</div><p class="small soft">${esc(t.org)}　${esc(t.no)}${t.mark ? '　標別 ' + esc(t.mark) : ''}${t.post ? '　公告 ' + md(t.post) : ''}${courtLink(t)}${hasNear(t) ? `　<button class="lk" data-near="${esc(t.id)}">附近實價</button>` : ''}</p>${view === 'track' && track[t.id]?.note ? `<p>筆記：${esc(track[t.id].note)}</p>` : ''}${view === 'track' && track[t.id]?.hist?.length > 1 ? `<p class="small">底價歷程：${esc(histText(track[t.id]))}${track[t.id].firstPrice > t.price ? `（已降 ${((1 - t.price / track[t.id].firstPrice) * 100).toFixed(1)}%）` : ''}</p>` : ''}</div>
 <div class="cost"><b class="num">${wan(t.got || t.price)}</b><span class="small soft num">${t.got ? `底價 ${wan(t.price)}，${up < 0 ? '' : '+'}${up.toFixed(1)}%` : t.price0 ? '公告現值' : u ? `每坪約 ${wan(u)}` : '含持分，不計每坪'}</span><button class="star" data-s="${esc(t.id)}" aria-pressed="${!!track[t.id]}">${track[t.id] ? '追蹤中' : '追蹤'}</button></div></article>`;
 }
 function list() {
@@ -176,7 +173,7 @@ ${market(t.mv)}
 <div id="near" hidden></div>
 ${court ? '<p class="small soft" style="margin-top:8px">房屋面積只算主建物，不含公共設施。' + courtHelp(t) + '</p>' : t.memo ? `<h3 style="margin-block:16px 6px">公告備註</h3><div class="memo">${esc(t.memo)}</div>` : ''}
 <div class="acts">${court ? courtActs(t) : t.src === 'moj' ? `<a class="btn go" href="${url(t.url)}">行政執行署公告</a><button data-a="no">複製案號</button>` : ['招標公告', '投標須知', '投標單'].map((x, i) => t.docs[i] ? `<a class="btn${i ? '' : ' go'}" href="${url(t.docs[i])}">${x}</a>` : '').join('') + (t.img ? `<a class="btn" href="${url(t.img)}">位置圖或照片</a>` : '')}
-${hasNear(t) ? '<button data-a="near">附近實價登錄</button>' : ''}${lvrLink(t, '內政部實價登錄', 'btn').replace('<a ', '<a data-a="lvr" ')}${where ? ext(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(where)}`, 'Google 地圖', 'btn') : ''}<a class="btn" href="https://maps.nlsc.gov.tw/">國土測繪圖查地號</a><button data-a="calc">帶入試算</button></div>
+${hasNear(t) ? '<button data-a="near">附近實價登錄</button>' : ''}${where ? ext(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(where)}`, 'Google 地圖', 'btn') : ''}<a class="btn" href="https://maps.nlsc.gov.tw/">國土測繪圖查地號</a><button data-a="calc">帶入試算</button></div>
 ${where ? `<p class="small soft">地圖查詢：${esc(where)}。要看街景，在電腦上把地圖右下角的小黃人拖到標記旁的路上。</p>` : ''}
 <label>我的筆記（輸入後自動加入追蹤）<textarea id="note" rows="3">${esc(track[id]?.note || '')}</textarea></label><div class="acts"><button class="star" data-s="${esc(id)}" aria-pressed="${!!track[id]}">${track[id] ? '追蹤中' : '追蹤'}</button><button data-a="x">關閉</button><span id="dmsg" role="status"></span></div></div>`;
   if (!$('dlg').open) $('dlg').showModal();
@@ -228,7 +225,7 @@ $('dlg').addEventListener('click', async e => {
   if (a === 'x') $('dlg').close();
   if (a === 'near') nearOpen(open);
   if (a === 'nmore') { nr.n += 20; nearDraw(); }
-  if (a === 'lvr' && !document.documentElement.dataset.lvr) { const q = Market.lvr(open).q, say = m => { $('dmsg').innerHTML = `${m}<br>${LVRHELP}`; $('dmsg').scrollIntoView({ block: 'nearest' }); }; navigator.clipboard?.writeText(q).then(() => say(`已複製「${esc(q)}」，在官網選好縣市與行政區後，貼到「門牌/社區名稱」。`), () => say(`官網的「門牌/社區名稱」請輸入「${esc(q)}」。`)); }
+  if (a === 'lvr') { const road = nr.d.road.replace(/(\d)段/, (_, n) => '零一二三四五六七八九'[n] + '段'); navigator.clipboard?.writeText(road).then(() => { $('dmsg').textContent = `已複製「${road}」，選好縣市與行政區後貼到「門牌/社區名稱」`; }, () => {}); }
   if (a === 'no') try { await navigator.clipboard.writeText(open.no); $('dmsg').textContent = '已複製案號'; } catch { $('dmsg').textContent = '無法複製，請手動選取案號'; }
   if (a === 'calc') { $('c-base').value = open.price; $('c-dep').value = open.deposit || ''; $('cfor').textContent = `已帶入：${name(open)}`; $('dlg').close(); location.hash = 'calc'; calc(); save(); }
 });
