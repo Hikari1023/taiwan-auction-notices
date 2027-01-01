@@ -153,5 +153,14 @@
     }
     return { est: Math.round(est), lv, n, off: Math.round((t.price / est - 1) * 1000) / 10, firm: sure && lv < 3 && U.list.every(x => x.kind !== '透天'), house: U.list.some(x => x.kind === '透天'), near: near.filter((c, i) => near.findIndex(d => d.join() === c.join()) === i).slice(0, 8) };
   }
-  root.Market = { CITY, TYPES, norm, addr, mapAddr, parse, unzip, collect, history, facts, door, pick, classify, units, keys, build, value };
+  // 同一路段近兩年的成交，依門牌遠近排序。rel：0 同門牌、1 同巷弄、2 同巷、3 同路段；gap：門牌號差距（巷口位置以巷號計）
+  function nearby(t, M) {
+    const d = t.kind === '土地' ? null : door(t); if (!d || !d.road) return null;
+    const spot = s => { const [, l, a, n] = s.match(/^(?:(\d+)巷)?(?:(\d+)弄)?(\d+)?/) || []; return { l: +l || 0, a: +a || 0, n: +n || 0 }; }, own = d.no.slice(d.road.length), o = spot(own);
+    const list = (M?.comps[d.key] || []).map(c => { const s = spot(c[0]), lane = o.l && s.l === o.l, rel = !own ? 3 : c[0] === own ? 0 : lane && s.a === o.a ? 1 : lane ? 2 : 3;
+      return { no: c[0], fl: c[1], type: c[2], date: c[3], total: c[4] * 1e4, m: c[5], u: c[6], built: c[7], rel, gap: !(s.l || s.n) || !(o.l || o.n) ? null : rel === 3 ? Math.abs((s.l || s.n) - (o.l || o.n)) : Math.abs(s.n - o.n) }; });      // 「某某新村21號」這類不是路段門牌，遠近不明
+    const area = ['大樓公寓', '透天'].map(k => [k, ...(M?.towns[t.city + d.town + '|' + k] || [])]).filter(x => x[2]);
+    return { road: d.road, town: d.town, city: t.city, key: d.key, area, list: list.sort((a, b) => a.rel - b.rel || (a.gap ?? 1e9) - (b.gap ?? 1e9) || (a.date < b.date ? 1 : -1)) };
+  }
+  root.Market = { CITY, TYPES, norm, addr, mapAddr, parse, unzip, collect, history, facts, door, pick, classify, units, keys, build, value, nearby, median };
 })(typeof window === 'undefined' ? globalThis : window);
