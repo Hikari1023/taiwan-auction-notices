@@ -49,10 +49,16 @@
 
   // 定位：geo.json 精確門牌優先；否則 Nominatim 查路段（約略），佇列節流 1.1 秒、快取結果
   let queue = Promise.resolve();
+  // 同步可得的座標（精確門牌或已快取）；undefined 表示要等 Nominatim
+  function peek(t) {
+    const a = addr(t); if (!a) return null;
+    const g = GEO[root.Market?.norm ? root.Market.norm(a) : a]; if (g) return { lat: g[0], lon: g[1], exact: true, src: '門牌位置開放資料' };
+    const c = cache('ap.geo', {}); if (a in c) return c[a];
+    return undefined;
+  }
   function locate(t) {
     const a = addr(t); if (!a) return Promise.resolve(null);
-    const g = GEO[root.Market?.norm ? root.Market.norm(a) : a]; if (g) return Promise.resolve({ lat: g[0], lon: g[1], exact: true, src: '門牌位置開放資料' });
-    const c = cache('ap.geo', {}); if (a in c) return Promise.resolve(c[a]);
+    const hit = peek(t); if (hit !== undefined) return Promise.resolve(hit);
     const road = a.replace(/\d+(?:之\d+)?號$/, '');
     const job = queue.then(async () => {
       await new Promise(r => setTimeout(r, 1100));
@@ -125,6 +131,7 @@
     try { await loadLeaflet(); } catch { el.innerHTML = '<p class="soft" style="padding:16px">地圖程式載入失敗（未確認），請切回列表或重新整理。</p>'; return; }
     if (seq !== mapSeq) return;
     el.innerHTML = '<div id="mapbox" role="application" aria-label="物件地圖"></div><p id="mapmsg" class="small soft" role="status" style="margin-top:6px"></p>';
+    el.scrollIntoView({ block: 'start' });
     map = root.L.map('mapbox').setView([23.8, 120.9], 8);
     root.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 貢獻者（ODbL）' }).addTo(map);
     layer = root.L.markerClusterGroup({ maxClusterRadius: 60 });
@@ -133,20 +140,30 @@
     let done = 0, placed = 0, approx = 0;
     const msg = () => { const m = document.getElementById('mapmsg'); if (m && seq === mapSeq) m.textContent = `地圖顯示目前篩選結果${withAddr.length > cap ? `前 ${cap} 件（可定位 ${withAddr.length.toLocaleString()} 件，請縮小篩選）` : ` ${withAddr.length} 件`}：已定位 ${placed} 件${approx ? `（其中 ${approx} 件為路段約略位置，空心圖釘）` : ''}${done < list.length ? `，定位中 ${done}/${list.length}…` : ''}${items.length > withAddr.length ? `；另 ${(items.length - withAddr.length).toLocaleString()} 件公告無門牌（多為土地）無法上圖` : ''}。圖釘數字為拍次，A 應買、T 通訊投標、! 疑似凶宅註記、✕ 停拍。`; };
     msg();
-    for (const t of list) {
+    // 使用者自己拖曳／縮放後就不再自動 fitBounds 搶畫面
+    let userMoved = false;
+    map.on('dragstart zoomstart', () => { userMoved = true; });
+    const fit = () => { if (pts.length && !userMoved && seq === mapSeq) map.fitBounds(pts, { padding: [30, 30], maxZoom: 15 }); };
+    const place = (t, at) => {
+      if (!at) return;
+      placed++; if (!at.exact) approx++;
+      const p = pin(t);
+      const icon = root.L.divIcon({ className: '', html: `<span class="pin ${p.cls}${at.exact ? '' : ' approx'}" title="${esc(fmt.name(t))}">${esc(p.sym)}</span>`, iconSize: [34, 34], iconAnchor: [17, 17] });
+      const mk = root.L.marker([at.lat, at.lon], { icon }).bindPopup(`<b>${esc(fmt.name(t))}</b><br>${esc(fmt.when(t))}，底價 ${esc(fmt.wan(t.price))}<br>${badgeHtml(t)}<br><button data-o="${esc(t.id)}">看詳情</button>`);
+      layer.addLayer(mk); pts.push([at.lat, at.lon]);
+    };
+    // 第一趟：精確門牌／已快取座標立刻上圖並定位畫面，不等 Nominatim
+    const pending = [];
+    for (const t of list) { const at = peek(t); if (at === undefined) pending.push(t); else { place(t, at); done++; } }
+    const fitted = pts.length > 0; fit(); msg();
+    // 第二趟：其餘逐件查路段約略位置（節流），只補圖釘、不再移動畫面
+    for (const t of pending) {
       const at = await locate(t); done++;
       if (seq !== mapSeq) return;
-      if (at) {
-        placed++; if (!at.exact) approx++;
-        const p = pin(t);
-        const icon = root.L.divIcon({ className: '', html: `<span class="pin ${p.cls}${at.exact ? '' : ' approx'}" title="${esc(fmt.name(t))}">${esc(p.sym)}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] });
-        const mk = root.L.marker([at.lat, at.lon], { icon }).bindPopup(`<b>${esc(fmt.name(t))}</b><br>${esc(fmt.when(t))}，底價 ${esc(fmt.wan(t.price))}<br>${badgeHtml(t)}<br><button data-o="${esc(t.id)}">看詳情</button>`);
-        layer.addLayer(mk); pts.push([at.lat, at.lon]);
-        if (placed === 1 || placed % 20 === 0) map.fitBounds(pts, { padding: [30, 30], maxZoom: 15 });
-      }
+      place(t, at);
       if (done % 5 === 0 || done === list.length) msg();
     }
-    if (pts.length) map.fitBounds(pts, { padding: [30, 30], maxZoom: 15 });
+    if (!fitted) fit();
     msg();
   }
 
