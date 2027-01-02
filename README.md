@@ -32,6 +32,7 @@ Settings > Pages 的 Source 要選 **GitHub Actions**。某個來源失敗時，
 | deals/*.json | 同上，每縣市一檔，附近實價登錄用（檔名是內政部的縣市代碼） | update.mjs 自動 |
 | buildings.json | 同上，101 年起同門牌的完工年、型態、備註 | update.mjs --history 自動 |
 | moj-sold.json | 行政執行署已拍定不動產（按季） | update.mjs 自動，會從 data.gov.tw 找最新一季 |
+| geo.json | 臺北市、新北市門牌位置數值資料（data.gov.tw 155472、168887） | tools/geocode.mjs 手動重跑；update.mjs 不覆蓋，缺檔網站仍可運作 |
 | court.json、court-sold.json | 司法院法拍屋查詢系統 | 沒有開放介面，update.mjs 不更新。用網站「匯入法院公告」頁，或 tools/ROUTINE.md 的瀏覽器流程 |
 
 ## 行情怎麼算
@@ -64,8 +65,16 @@ Settings > Pages 的 Source 要選 **GitHub Actions**。某個來源失敗時，
 - 「看公告全文（PDF）」要有公告檔名才會出現，檔名在更新 court.json 或匯入（貼上表格）時存入 `file` 欄位。
 - 開標日已過、停拍或應買期滿的案件，司法院會下架，可能顯示「查無資料」。
 
+## 地圖、風險徽章與環境距離
+
+- 投標總表可切換列表／地圖，地圖用目前篩選結果（Leaflet 聚合圖釘，底圖 OpenStreetMap）。圖釘數字為拍次，A 應買、T 通訊投標、! 疑似凶宅註記、✕ 停拍；空心圖釘為路段約略位置。公告無門牌（多為土地）無法上圖，會在地圖下方註明件數。
+- 座標優先用 data/geo.json（臺北、新北門牌開放資料比對，tools/geocode.mjs 產生）；查不到即時以 OpenStreetMap Nominatim 查路段位置並快取，標為約略。新公告進來後重跑 geocode.mjs 補精確座標。
+- 風險徽章只用公告與既有欄位可判定的項目：拍次、應買、通訊投標、停拍、點交情形、持分、空屋註記、未標脫次數、疑似凶宅／同棟他戶註記。海砂屋、輻射屋、未保存登記、優先承買權、占用、租賃沒有可靠欄位，僅在公告備註明確出現關鍵字時顯示並註明來源，不推測。
+- 物件詳情的周邊環境距離以 OpenStreetMap Overpass 即時查詢最近捷運／火車站、公車站、超商、超市、市場、學校、醫院、藥局、郵局、圖書館與嫌惡設施，直線距離、步行時間估算。學區無可靠開放資料，標未確認。
+
 ## 授權與標示
 
 - 國有財產署、行政執行署、內政部資料依「政府資料開放授權條款第1版」使用，須標示來源：https://data.gov.tw/license
 - 司法院資料依「司法院全球資訊網網站資料開放宣告」使用，須註明出處。
+- 地圖底圖與周邊設施 © OpenStreetMap 貢獻者，依 ODbL 使用：https://www.openstreetmap.org/copyright
 - 轉載時請保留「資料來源」頁。本站非官方網站，投標以原公告為準。
